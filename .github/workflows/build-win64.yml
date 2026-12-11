@@ -317,11 +317,45 @@ jobs:
                       print("  ", line)
           PY
 
+      - name: Free disk space on C before build
+        shell: pwsh
+        run: |
+          Write-Host "=== Disk space BEFORE cleanup ==="
+          Get-PSDrive C, D | Select-Object Name, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}} | Format-Table -AutoSize
+          $paths = @(
+            'C:\Program Files\Android',
+            'C:\Program Files (x86)\Android',
+            'C:\Android',
+            'C:\Program Files\MySQL',
+            'C:\Program Files\MongoDB',
+            'C:\Program Files\R',
+            'C:\Program Files\LLVM',
+            'C:\Program Files (x86)\LLVM',
+            'C:\vcpkg',
+            'C:\cabal',
+            'C:\ghcup',
+            'C:\hostedtoolcache\windows\go',
+            'C:\hostedtoolcache\windows\Ruby',
+            'C:\hostedtoolcache\windows\stack',
+            'C:\Program Files\Microsoft SQL Server',
+            'C:\Program Files\Amazon',
+            'C:\Program Files\Microsoft SDKs\Azure'
+          )
+          foreach ($p in $paths) {
+            if (Test-Path $p) {
+              Write-Host "Removing $p ..."
+              Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+          Write-Host "=== Disk space AFTER cleanup ==="
+          Get-PSDrive C, D | Select-Object Name, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}} | Format-Table -AutoSize
+
       - name: Configure and Build AyuGram Release
         run: |
           cd %TBUILD%\AyuGramDesktop\Telegram
           call configure.bat ^
             x64 ^
+            "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT:STRING=" ^
             -D TDESKTOP_API_ID=${{ inputs.api_id || '2040' }} ^
             -D TDESKTOP_API_HASH=${{ inputs.api_hash || 'b18441a1ff607e10a989891a5462e627' }} ^
             -D CMAKE_CONFIGURATION_TYPES=Release ^
