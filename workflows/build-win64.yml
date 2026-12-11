@@ -1,0 +1,446 @@
+name: Build AyuGram Desktop Win64 (Preload Media)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ayu_ref:
+        description: "AyuGramDesktop git tag or branch to build"
+        required: true
+        default: "v7.2.9"
+      api_id:
+        description: "Telegram API ID (default: official Telegram Desktop 2040)"
+        required: false
+        default: "2040"
+      api_hash:
+        description: "Telegram API Hash"
+        required: false
+        default: "b18441a1ff607e10a989891a5462e627"
+
+env:
+  PREPARE_PATH: "Telegram/build/prepare/prepare.py"
+
+jobs:
+  prepare-libs:
+    name: Prepare Windows x64 Libraries (Resumable)
+    runs-on: windows-2025
+    timeout-minutes: 340
+    outputs:
+      cache_key: ${{ steps.setup.outputs.cache_key }}
+      ayu_ref: ${{ steps.setup.outputs.ayu_ref }}
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Checkout patch repo
+        uses: actions/checkout@v4
+
+      - name: Prepare TBuild directory
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Clone AyuGramDesktop source
+        shell: bash
+        run: |
+          REF="${{ inputs.ayu_ref || 'v7.2.9' }}"
+          git clone --depth=1 --branch "$REF" https://github.com/AyuGram/AyuGramDesktop.git "$TBUILD/AyuGramDesktop"
+          cd "$TBUILD/AyuGramDesktop"
+          git submodule update --init --depth=1
+
+      - name: Patch prepare.py for MSYS2 UCRT64, dav1d 1.5.5, and breakpad
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, pathlib
+          p = pathlib.Path(os.environ["TBUILD"]) / "AyuGramDesktop" / "Telegram" / "build" / "prepare" / "prepare.py"
+          text = p.read_text(encoding="utf-8")
+          replacements = [
+              ("ThirdParty\\\\msys64\\\\mingw64\\\\bin", "ThirdParty\\\\msys64\\\\ucrt64\\\\bin"),
+              ("2025-08-30/msys2-base-x86_64-20250830.sfx.exe", "2026-09-27/msys2-base-x86_64-20260927.sfx.exe"),
+              ("mingw-w64-x86_64-diffutils", "mingw-w64-ucrt-x86_64-diffutils"),
+              ("mingw-w64-x86_64-gperf", "mingw-w64-ucrt-x86_64-gperf"),
+              ("mingw-w64-x86_64-nasm", "mingw-w64-ucrt-x86_64-nasm"),
+              ("mingw-w64-x86_64-perl", "mingw-w64-ucrt-x86_64-perl"),
+              ("mingw-w64-x86_64-pkgconf", "mingw-w64-ucrt-x86_64-pkgconf"),
+              ("git clone -b 1.5.4 https://code.videolan.org/videolan/dav1d.git", "git clone -b 1.5.5 https://code.videolan.org/videolan/dav1d.git"),
+              ('msbuild -m dump_syms.vcxproj /property:Configuration=Release /property:Platform="x64" %ToolsetProp%', "echo Skipping dump_syms"),
+          ]
+          applied = 0
+          for old, new in replacements:
+              if old in text:
+                  text = text.replace(old, new)
+                  applied += 1
+          p.write_text(text, encoding="utf-8")
+          print(f"Patched prepare.py ({applied}/{len(replacements)} replacements applied)")
+          PY
+
+      - name: Compute cache key and setup git
+        id: setup
+        shell: bash
+        run: |
+          REF="${{ inputs.ayu_ref || 'v7.2.9' }}"
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake || true
+          KEY=$(sha256sum "$TBUILD/AyuGramDesktop/$PREPARE_PATH" | awk '{ print $1 }')
+          echo "CACHE_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "cache_key=$KEY" >> "$GITHUB_OUTPUT"
+          echo "ayu_ref=$REF" >> "$GITHUB_OUTPUT"
+          git config --global user.email "builder@example.com"
+          git config --global user.name "AyuGram Builder"
+
+      - name: Initialize MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure NuGet sources
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages" || exit 0
+          nuget sources Add -Source https://api.nuget.org/v3/index.json || exit 0
+
+      - name: Restore ThirdParty cache
+        id: cache-third-party
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: win64-third-party-${{ env.CACHE_KEY }}-final
+          restore-keys: |
+            win64-third-party-${{ env.CACHE_KEY }}-
+            win64-third-party-
+
+      - name: Restore Libraries cache
+        id: cache-libs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\*
+            !${{ env.LibrariesPath }}\cache_keys
+            !${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\*
+            !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: win64-libs-${{ env.CACHE_KEY }}-final
+          restore-keys: |
+            win64-libs-${{ env.CACHE_KEY }}-
+            win64-libs-
+
+      - name: Restore Qt cache
+        id: cache-qt
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: win64-qt-${{ env.CACHE_KEY }}-final
+          restore-keys: |
+            win64-qt-${{ env.CACHE_KEY }}-
+            win64-qt-
+
+      - name: Build third-party libraries (resumable across runs)
+        id: prepare
+        timeout-minutes: 270
+        continue-on-error: true
+        run: |
+          %TBUILD%\AyuGramDesktop\Telegram\build\prepare\win.bat silent || exit /b 1
+
+      - name: Prune intermediate build files to save space
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$LibrariesPath" ]; then
+            find "$LibrariesPath" '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' ')' -type f ')' -o -empty ')' -delete || true
+          fi
+
+      - name: Compute save cache suffix
+        id: cache-suffix
+        if: always()
+        shell: bash
+        run: |
+          if [ "${{ steps.prepare.outcome }}" = "success" ]; then
+            echo "suffix=final" >> "$GITHUB_OUTPUT"
+          else
+            echo "suffix=partial-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save ThirdParty cache
+        if: always() && steps.cache-third-party.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: win64-third-party-${{ env.CACHE_KEY }}-${{ steps.cache-suffix.outputs.suffix }}
+
+      - name: Save Libraries cache
+        if: always() && steps.cache-libs.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\*
+            !${{ env.LibrariesPath }}\cache_keys
+            !${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\*
+            !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: win64-libs-${{ env.CACHE_KEY }}-${{ steps.cache-suffix.outputs.suffix }}
+
+      - name: Save Qt cache
+        if: always() && steps.cache-qt.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: win64-qt-${{ env.CACHE_KEY }}-${{ steps.cache-suffix.outputs.suffix }}
+
+      - name: Verify library preparation completed
+        shell: bash
+        run: |
+          if [ "${{ steps.prepare.outcome }}" != "success" ]; then
+            echo "::error::Library preparation did not finish in this run (partial progress has been cached). Click 'Re-run failed jobs' to resume!"
+            exit 1
+          fi
+
+  build-app:
+    name: Build AyuGram.exe (Win64 Release)
+    needs: prepare-libs
+    runs-on: windows-2025
+    timeout-minutes: 300
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Checkout patch repo
+        uses: actions/checkout@v4
+
+      - name: Prepare TBuild directory
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Clone AyuGramDesktop source
+        shell: bash
+        run: |
+          REF="${{ needs.prepare-libs.outputs.ayu_ref }}"
+          git clone --depth=1 --branch "$REF" https://github.com/AyuGram/AyuGramDesktop.git "$TBUILD/AyuGramDesktop"
+          cd "$TBUILD/AyuGramDesktop"
+          git submodule update --init --depth=1
+
+      - name: Apply background media preload patch
+        shell: bash
+        run: |
+          python apply_preload_patch.py "$TBUILD/AyuGramDesktop"
+
+      - name: Initialize MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Restore ThirdParty cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: win64-third-party-${{ needs.prepare-libs.outputs.cache_key }}-final
+          restore-keys: |
+            win64-third-party-${{ needs.prepare-libs.outputs.cache_key }}-
+
+      - name: Restore Libraries cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\*
+            !${{ env.LibrariesPath }}\cache_keys
+            !${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\*
+            !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: win64-libs-${{ needs.prepare-libs.outputs.cache_key }}-final
+          restore-keys: |
+            win64-libs-${{ needs.prepare-libs.outputs.cache_key }}-
+
+      - name: Restore Qt cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\[qQ]t[_-]*
+            ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
+          key: win64-qt-${{ needs.prepare-libs.outputs.cache_key }}-final
+          restore-keys: |
+            win64-qt-${{ needs.prepare-libs.outputs.cache_key }}-
+
+      - name: Generate stub DesktopPrivate
+        shell: bash
+        run: |
+          mkdir -p "$TBUILD/DesktopPrivate"
+          random_key() {
+            printf -- '-----BEGIN RSA PRIVATE KEY-----\\n%s\\n-----END RSA PRIVATE KEY-----\\n' \
+              "$(head -c 96 /dev/urandom | base64 | tr -d '\n')"
+          }
+          printf 'const char *PrivateKey = "%s";\nconst char *PrivateBetaKey = "%s";\n' \
+            "$(random_key)" "$(random_key)" > "$TBUILD/DesktopPrivate/packer_private.h"
+          printf 'static const char *AlphaPrivateKey = "%s";\n' \
+            "$(random_key)" > "$TBUILD/DesktopPrivate/alpha_private.h"
+
+      - name: Detect and patch MSVC toolset in cmake/run_cmake.py
+        shell: bash
+        run: |
+          echo "VCToolsVersion=$VCToolsVersion"
+          if [[ "$VCToolsVersion" == 14.5* ]]; then
+            TOOLSET="v145"
+          else
+            TOOLSET="v143"
+          fi
+          echo "CMAKE_TOOLSET=$TOOLSET" >> "$GITHUB_ENV"
+          echo "Selected CMake toolset: $TOOLSET"
+          TOOLSET="$TOOLSET" python - <<'PY'
+          import os, pathlib
+          p = pathlib.Path(os.environ["TBUILD"]) / "AyuGramDesktop" / "cmake" / "run_cmake.py"
+          text = p.read_text(encoding="utf-8")
+          toolset = os.environ["TOOLSET"]
+          if "'-T v143'" in text:
+              text = text.replace("'-T v143'", f"'-T {toolset}'")
+              p.write_text(text, encoding="utf-8")
+              print(f"Patched cmake/run_cmake.py: '-T v143' -> '-T {toolset}'")
+          elif '"-T v143"' in text:
+              text = text.replace('"-T v143"', f'"-T {toolset}"')
+              p.write_text(text, encoding="utf-8")
+              print(f"Patched cmake/run_cmake.py: \"-T v143\" -> \"-T {toolset}\"")
+          else:
+              print("No hardcoded -T v143 found in cmake/run_cmake.py:")
+              for line in text.splitlines():
+                  if "-T" in line:
+                      print("  ", line)
+          PY
+
+      - name: Free disk space on C before build
+        shell: pwsh
+        run: |
+          Write-Host "=== Disk space BEFORE cleanup ==="
+          Get-PSDrive C, D | Select-Object Name, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}} | Format-Table -AutoSize
+          $paths = @(
+            'C:\Program Files\Android',
+            'C:\Program Files (x86)\Android',
+            'C:\Android',
+            'C:\Program Files\MySQL',
+            'C:\Program Files\MongoDB',
+            'C:\Program Files\R',
+            'C:\Program Files\LLVM',
+            'C:\Program Files (x86)\LLVM',
+            'C:\vcpkg',
+            'C:\cabal',
+            'C:\ghcup',
+            'C:\hostedtoolcache\windows\go',
+            'C:\hostedtoolcache\windows\Ruby',
+            'C:\hostedtoolcache\windows\stack',
+            'C:\Program Files\Microsoft SQL Server',
+            'C:\Program Files\Amazon',
+            'C:\Program Files\Microsoft SDKs\Azure'
+          )
+          foreach ($p in $paths) {
+            if (Test-Path $p) {
+              Write-Host "Removing $p ..."
+              Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+          Write-Host "=== Disk space AFTER cleanup ==="
+          Get-PSDrive C, D | Select-Object Name, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}} | Format-Table -AutoSize
+
+      - name: Configure and Build AyuGram Release
+        run: |
+          cd %TBUILD%\AyuGramDesktop\Telegram
+          call configure.bat ^
+            x64 ^
+            "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT:STRING=" ^
+            -D TDESKTOP_API_ID=${{ inputs.api_id || '2040' }} ^
+            -D TDESKTOP_API_HASH=${{ inputs.api_hash || 'b18441a1ff607e10a989891a5462e627' }} ^
+            -D CMAKE_CONFIGURATION_TYPES=Release ^
+            -D DESKTOP_APP_ENABLE_LTO=OFF ^
+            -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
+            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON || exit /b 1
+          cmake --build ..\out --config Release --target Telegram --parallel 2 || exit /b 1
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $releaseDir = Join-Path $env:TBUILD "AyuGramDesktop\out\Release"
+          Write-Host "Listing $releaseDir :"
+          Get-ChildItem -Path $releaseDir | Select-Object Name, Length | Format-Table -AutoSize
+
+          $exePath = $null
+          foreach ($candidate in @("AyuGram.exe", "Telegram.exe")) {
+            $p = Join-Path $releaseDir $candidate
+            if (Test-Path -LiteralPath $p) {
+              $exePath = $p
+              break
+            }
+          }
+          if (-not $exePath) {
+            throw "Built executable (AyuGram.exe / Telegram.exe) not found in $releaseDir"
+          }
+          Write-Host "Found executable: $exePath"
+
+          $stageRoot = Join-Path $env:GITHUB_WORKSPACE "portable"
+          $stageApp = Join-Path $stageRoot "AyuGram"
+          $forcePortable = Join-Path $stageApp "TelegramForcePortable"
+          $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact"
+
+          if (Test-Path $stageRoot) { Remove-Item -Path $stageRoot -Recurse -Force }
+          if (Test-Path $artifactDir) { Remove-Item -Path $artifactDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $forcePortable -Force | Out-Null
+          New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+          Set-Content -Path (Join-Path $forcePortable ".keep") -Value "" -NoNewline
+
+          Copy-Item -LiteralPath $exePath -Destination (Join-Path $stageApp "AyuGram.exe") -Force
+
+          $modulesDir = Join-Path $releaseDir "modules"
+          if (Test-Path -LiteralPath $modulesDir) {
+            Copy-Item -LiteralPath $modulesDir -Destination $stageApp -Recurse -Force
+          }
+
+          $zipName = "AyuGram-${{ needs.prepare-libs.outputs.ayu_ref }}-preload-win64-portable.zip"
+          $zipPath = Join-Path $artifactDir $zipName
+
+          $sevenZip = $null
+          $cmd7z = Get-Command 7z -ErrorAction SilentlyContinue
+          if ($cmd7z) {
+            $sevenZip = $cmd7z.Source
+          } elseif (Test-Path "C:\Program Files\7-Zip\7z.exe") {
+            $sevenZip = "C:\Program Files\7-Zip\7z.exe"
+          }
+
+          if ($sevenZip) {
+            Write-Host "Compressing with 7-Zip: $sevenZip"
+            Push-Location $stageRoot
+            try {
+              & $sevenZip a -tzip -mx=7 $zipPath "AyuGram"
+              if ($LASTEXITCODE -ne 0) {
+                throw "7z exited with code $LASTEXITCODE"
+              }
+            } finally {
+              Pop-Location
+            }
+          } else {
+            Write-Host "7-Zip not found, compressing with Compress-Archive..."
+            Compress-Archive -Path $stageApp -DestinationPath $zipPath -CompressionLevel Optimal -Force
+          }
+
+          if (-not (Test-Path -LiteralPath $zipPath)) {
+            throw "Expected archive was not created: $zipPath"
+          }
+          $item = Get-Item -LiteralPath $zipPath
+          Write-Host ("Created artifact: {0} ({1:N2} MB)" -f $item.FullName, ($item.Length / 1MB))
+
+      - name: Upload AyuGram Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AyuGram-win64-preload-portable
+          path: ${{ github.workspace }}\artifact\*.zip
+          if-no-files-found: error
+          retention-days: 30
