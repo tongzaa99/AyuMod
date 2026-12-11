@@ -207,7 +207,7 @@ jobs:
     name: Build AyuGram.exe (Win64 Release)
     needs: prepare-libs
     runs-on: windows-2025
-    timeout-minutes: 240
+    timeout-minutes: 300
 
     defaults:
       run:
@@ -365,27 +365,82 @@ jobs:
           cmake --build ..\out --config Release --target Telegram --parallel 2 || exit /b 1
 
       - name: Package portable ZIP
-        shell: bash
+        shell: pwsh
         run: |
-          cd "$TBUILD/AyuGramDesktop/out/Release"
-          EXE=$(ls AyuGram.exe Telegram.exe 2>/dev/null | head -n 1)
-          if [ -z "$EXE" ]; then
-            echo "::error::Built executable not found in out/Release"
-            ls -la
-            exit 1
-          fi
-          mkdir -p portable/AyuGram/TelegramForcePortable
-          touch portable/AyuGram/TelegramForcePortable/.keep
-          cp "$EXE" portable/AyuGram/AyuGram.exe
-          if [ -d modules ]; then
-            cp -r modules portable/AyuGram/
-          fi
-          mkdir -p artifact
-          (cd portable && 7z a -mx9 "../artifact/AyuGram-${{ needs.prepare-libs.outputs.ayu_ref }}-preload-win64-portable.zip" AyuGram/)
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $releaseDir = Join-Path $env:TBUILD "AyuGramDesktop\out\Release"
+          Write-Host "Listing $releaseDir :"
+          Get-ChildItem -Path $releaseDir | Select-Object Name, Length | Format-Table -AutoSize
+
+          $exePath = $null
+          foreach ($candidate in @("AyuGram.exe", "Telegram.exe")) {
+            $p = Join-Path $releaseDir $candidate
+            if (Test-Path -LiteralPath $p) {
+              $exePath = $p
+              break
+            }
+          }
+          if (-not $exePath) {
+            throw "Built executable (AyuGram.exe / Telegram.exe) not found in $releaseDir"
+          }
+          Write-Host "Found executable: $exePath"
+
+          $stageRoot = Join-Path $env:GITHUB_WORKSPACE "portable"
+          $stageApp = Join-Path $stageRoot "AyuGram"
+          $forcePortable = Join-Path $stageApp "TelegramForcePortable"
+          $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact"
+
+          if (Test-Path $stageRoot) { Remove-Item -Path $stageRoot -Recurse -Force }
+          if (Test-Path $artifactDir) { Remove-Item -Path $artifactDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $forcePortable -Force | Out-Null
+          New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+          Set-Content -Path (Join-Path $forcePortable ".keep") -Value "" -NoNewline
+
+          Copy-Item -LiteralPath $exePath -Destination (Join-Path $stageApp "AyuGram.exe") -Force
+
+          $modulesDir = Join-Path $releaseDir "modules"
+          if (Test-Path -LiteralPath $modulesDir) {
+            Copy-Item -LiteralPath $modulesDir -Destination $stageApp -Recurse -Force
+          }
+
+          $zipName = "AyuGram-${{ needs.prepare-libs.outputs.ayu_ref }}-preload-win64-portable.zip"
+          $zipPath = Join-Path $artifactDir $zipName
+
+          $sevenZip = $null
+          $cmd7z = Get-Command 7z -ErrorAction SilentlyContinue
+          if ($cmd7z) {
+            $sevenZip = $cmd7z.Source
+          } elseif (Test-Path "C:\Program Files\7-Zip\7z.exe") {
+            $sevenZip = "C:\Program Files\7-Zip\7z.exe"
+          }
+
+          if ($sevenZip) {
+            Write-Host "Compressing with 7-Zip: $sevenZip"
+            Push-Location $stageRoot
+            try {
+              & $sevenZip a -tzip -mx=7 $zipPath "AyuGram"
+              if ($LASTEXITCODE -ne 0) {
+                throw "7z exited with code $LASTEXITCODE"
+              }
+            } finally {
+              Pop-Location
+            }
+          } else {
+            Write-Host "7-Zip not found, compressing with Compress-Archive..."
+            Compress-Archive -Path $stageApp -DestinationPath $zipPath -CompressionLevel Optimal -Force
+          }
+
+          if (-not (Test-Path -LiteralPath $zipPath)) {
+            throw "Expected archive was not created: $zipPath"
+          }
+          $item = Get-Item -LiteralPath $zipPath
+          Write-Host ("Created artifact: {0} ({1:N2} MB)" -f $item.FullName, ($item.Length / 1MB))
 
       - name: Upload AyuGram Portable Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AyuGram-win64-preload-portable
-          path: ${{ env.TBUILD }}\AyuGramDesktop\out\Release\artifact\*.zip
+          path: ${{ github.workspace }}\artifact\*.zip
+          if-no-files-found: error
           retention-days: 30
