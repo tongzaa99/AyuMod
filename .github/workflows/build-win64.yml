@@ -286,19 +286,31 @@ jobs:
           printf 'static const char *AlphaPrivateKey = "%s";\n' \
             "$(random_key)" > "$TBUILD/DesktopPrivate/alpha_private.h"
 
+      - name: Detect MSVC toolset matching cached libraries
+        shell: bash
+        run: |
+          echo "VCToolsVersion=$VCToolsVersion"
+          if [[ "$VCToolsVersion" == 14.5* ]]; then
+            TOOLSET="v145"
+          else
+            TOOLSET="v143"
+          fi
+          echo "CMAKE_TOOLSET=$TOOLSET" >> "$GITHUB_ENV"
+          echo "Selected CMake toolset: $TOOLSET"
+
       - name: Configure and Build AyuGram Release
         run: |
           cd %TBUILD%\AyuGramDesktop\Telegram
           call configure.bat ^
             x64 ^
+            -T%CMAKE_TOOLSET% ^
             -D TDESKTOP_API_ID=${{ inputs.api_id || '2040' }} ^
             -D TDESKTOP_API_HASH=${{ inputs.api_hash || 'b18441a1ff607e10a989891a5462e627' }} ^
             -D CMAKE_CONFIGURATION_TYPES=Release ^
-            -D DESKTOP_APP_SPECIAL_TARGET=win64 ^
             -D DESKTOP_APP_ENABLE_LTO=OFF ^
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON || exit /b 1
-          cmake --build ..\out --config Release --target Telegram --parallel || exit /b 1
+          cmake --build ..\out --config Release --target Telegram --parallel 2 || exit /b 1
 
       - name: Package portable ZIP
         shell: bash
@@ -313,6 +325,9 @@ jobs:
           mkdir -p portable/AyuGram/TelegramForcePortable
           touch portable/AyuGram/TelegramForcePortable/.keep
           cp "$EXE" portable/AyuGram/AyuGram.exe
+          if [ -d modules ]; then
+            cp -r modules portable/AyuGram/
+          fi
           mkdir -p artifact
           (cd portable && 7z a -mx9 "../artifact/AyuGram-${{ needs.prepare-libs.outputs.ayu_ref }}-preload-win64-portable.zip" AyuGram/)
 
