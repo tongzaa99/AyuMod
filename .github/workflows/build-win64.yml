@@ -51,6 +51,29 @@ jobs:
           cd "$TBUILD/AyuGramDesktop"
           git submodule update --init --depth=1
 
+      - name: Patch prepare.py for MSYS2 UCRT64
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, pathlib
+          p = pathlib.Path(os.environ["TBUILD"]) / "AyuGramDesktop" / "Telegram" / "build" / "prepare" / "prepare.py"
+          text = p.read_text(encoding="utf-8")
+          replacements = [
+              ("ThirdParty\\\\msys64\\\\mingw64\\\\bin", "ThirdParty\\\\msys64\\\\ucrt64\\\\bin"),
+              ("2025-08-30/msys2-base-x86_64-20250830.sfx.exe", "2026-09-27/msys2-base-x86_64-20260927.sfx.exe"),
+              ("mingw-w64-x86_64-diffutils", "mingw-w64-ucrt-x86_64-diffutils"),
+              ("mingw-w64-x86_64-gperf", "mingw-w64-ucrt-x86_64-gperf"),
+              ("mingw-w64-x86_64-nasm", "mingw-w64-ucrt-x86_64-nasm"),
+              ("mingw-w64-x86_64-perl", "mingw-w64-ucrt-x86_64-perl"),
+              ("mingw-w64-x86_64-pkgconf", "mingw-w64-ucrt-x86_64-pkgconf"),
+          ]
+          for old, new in replacements:
+              if old in text:
+                  text = text.replace(old, new)
+          p.write_text(text, encoding="utf-8")
+          print("Patched prepare.py for MSYS2 UCRT64")
+          PY
+
       - name: Compute cache key and setup git
         id: setup
         shell: bash
@@ -82,7 +105,6 @@ jobs:
           key: win64-third-party-${{ env.CACHE_KEY }}-final
           restore-keys: |
             win64-third-party-${{ env.CACHE_KEY }}-
-            win64-third-party-
 
       - name: Restore Libraries cache
         id: cache-libs
@@ -97,7 +119,6 @@ jobs:
           key: win64-libs-${{ env.CACHE_KEY }}-final
           restore-keys: |
             win64-libs-${{ env.CACHE_KEY }}-
-            win64-libs-
 
       - name: Restore Qt cache
         id: cache-qt
@@ -109,7 +130,6 @@ jobs:
           key: win64-qt-${{ env.CACHE_KEY }}-final
           restore-keys: |
             win64-qt-${{ env.CACHE_KEY }}-
-            win64-qt-
 
       - name: Build third-party libraries (resumable across runs)
         id: prepare
@@ -139,6 +159,7 @@ jobs:
 
       - name: Save ThirdParty cache
         if: always() && steps.cache-third-party.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ${{ env.TBUILD }}\ThirdParty
@@ -146,6 +167,7 @@ jobs:
 
       - name: Save Libraries cache
         if: always() && steps.cache-libs.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
@@ -158,6 +180,7 @@ jobs:
 
       - name: Save Qt cache
         if: always() && steps.cache-qt.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
@@ -219,7 +242,6 @@ jobs:
           key: win64-third-party-${{ needs.prepare-libs.outputs.cache_key }}-final
           restore-keys: |
             win64-third-party-${{ needs.prepare-libs.outputs.cache_key }}-
-            win64-third-party-
 
       - name: Restore Libraries cache
         uses: actions/cache/restore@v4
@@ -233,7 +255,6 @@ jobs:
           key: win64-libs-${{ needs.prepare-libs.outputs.cache_key }}-final
           restore-keys: |
             win64-libs-${{ needs.prepare-libs.outputs.cache_key }}-
-            win64-libs-
 
       - name: Restore Qt cache
         uses: actions/cache/restore@v4
@@ -244,7 +265,6 @@ jobs:
           key: win64-qt-${{ needs.prepare-libs.outputs.cache_key }}-final
           restore-keys: |
             win64-qt-${{ needs.prepare-libs.outputs.cache_key }}-
-            win64-qt-
 
       - name: Generate stub DesktopPrivate
         shell: bash
