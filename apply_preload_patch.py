@@ -58,6 +58,9 @@ def main() -> int:
                 '"ayu_SaveDeletedMessages" = "Save Deleted Messages";\n'
                 '"ayu_SaveMessagesHistory" = "Save Edits History";\n'
                 '"ayu_PreloadMedia" = "Preload Media in Background";\n'
+                '"ayu_PreloadMediaMaxSize" = "Max Video/File Preload Size";\n'
+                '"ayu_PreloadMediaPhotosOnly" = "Photos only (0 MB)";\n'
+                '"ayu_PreloadMediaUnlimited" = "Unlimited";\n'
                 '"ayu_PreloadMediaDescription" = "Automatically preloads photos and videos from incoming messages in the background so they remain viewable even after Telegram\'s file reference expires (~2 hours) or messages are deleted.";',
             ),
         ],
@@ -74,7 +77,8 @@ def main() -> int:
                 "\t[[nodiscard]] bool saveDeletedMessages() const { return _saveDeletedMessages.current(); }\n"
                 "\t[[nodiscard]] bool saveMessagesHistory() const { return _saveMessagesHistory.current(); }\n"
                 "\t[[nodiscard]] bool saveForBots() const { return _saveForBots.current(); }\n"
-                "\t[[nodiscard]] bool preloadMedia() const { return _preloadMedia.current(); }",
+                "\t[[nodiscard]] bool preloadMedia() const { return _preloadMedia.current(); }\n"
+                "\t[[nodiscard]] int preloadMediaMaxSizeMb() const { return _preloadMediaMaxSizeMb.current(); }",
             ),
             (
                 "\tvoid setSaveDeletedMessages(bool val);\n"
@@ -83,7 +87,8 @@ def main() -> int:
                 "\tvoid setSaveDeletedMessages(bool val);\n"
                 "\tvoid setSaveMessagesHistory(bool val);\n"
                 "\tvoid setSaveForBots(bool val);\n"
-                "\tvoid setPreloadMedia(bool val);",
+                "\tvoid setPreloadMedia(bool val);\n"
+                "\tvoid setPreloadMediaMaxSizeMb(int val);",
             ),
             (
                 "\t[[nodiscard]] rpl::producer<bool> saveForBotsValue() const { return _saveForBots.value(); }\n"
@@ -91,7 +96,9 @@ def main() -> int:
                 "\t[[nodiscard]] rpl::producer<bool> saveForBotsValue() const { return _saveForBots.value(); }\n"
                 "\t[[nodiscard]] rpl::producer<bool> saveForBotsChanges() const { return _saveForBots.changes(); }\n"
                 "\t[[nodiscard]] rpl::producer<bool> preloadMediaValue() const { return _preloadMedia.value(); }\n"
-                "\t[[nodiscard]] rpl::producer<bool> preloadMediaChanges() const { return _preloadMedia.changes(); }",
+                "\t[[nodiscard]] rpl::producer<bool> preloadMediaChanges() const { return _preloadMedia.changes(); }\n"
+                "\t[[nodiscard]] rpl::producer<int> preloadMediaMaxSizeMbValue() const { return _preloadMediaMaxSizeMb.value(); }\n"
+                "\t[[nodiscard]] rpl::producer<int> preloadMediaMaxSizeMbChanges() const { return _preloadMediaMaxSizeMb.changes(); }",
             ),
             (
                 "\trpl::variable<bool> _saveDeletedMessages = true;\n"
@@ -100,7 +107,8 @@ def main() -> int:
                 "\trpl::variable<bool> _saveDeletedMessages = true;\n"
                 "\trpl::variable<bool> _saveMessagesHistory = true;\n"
                 "\trpl::variable<bool> _saveForBots = false;\n"
-                "\trpl::variable<bool> _preloadMedia = true;",
+                "\trpl::variable<bool> _preloadMedia = true;\n"
+                "\trpl::variable<int> _preloadMediaMaxSizeMb = 50;",
             ),
         ],
     )
@@ -109,6 +117,15 @@ def main() -> int:
         root,
         "Telegram/SourceFiles/ayu/ayu_settings.cpp",
         [
+            (
+                "\tvalidateRange(_messageBubbleRadius, 0, 16, defaults._messageBubbleRadius);\n"
+                "\tvalidateRange(_wideMultiplier, 0.5, 4.0, defaults._wideMultiplier);\n"
+                "\tvalidateRange(_avatarCorners, 0, AyuUiSettings::kMaxAvatarCorners, defaults._avatarCorners);",
+                "\tvalidateRange(_messageBubbleRadius, 0, 16, defaults._messageBubbleRadius);\n"
+                "\tvalidateRange(_wideMultiplier, 0.5, 4.0, defaults._wideMultiplier);\n"
+                "\tvalidateRange(_avatarCorners, 0, AyuUiSettings::kMaxAvatarCorners, defaults._avatarCorners);\n"
+                "\tvalidateRange(_preloadMediaMaxSizeMb, -1, 4096, defaults._preloadMediaMaxSizeMb);",
+            ),
             (
                 "void AyuSettings::setSaveForBots(bool val) {\n"
                 "\tif (_saveForBots.current() == val) return;\n"
@@ -124,6 +141,13 @@ def main() -> int:
                 "\tif (_preloadMedia.current() == val) return;\n"
                 "\t_preloadMedia = val;\n"
                 "\tsave();\n"
+                "}\n\n"
+                "void AyuSettings::setPreloadMediaMaxSizeMb(int val) {\n"
+                "\tif (val < -1) val = -1;\n"
+                "\tif (val > 4096) val = 4096;\n"
+                "\tif (_preloadMediaMaxSizeMb.current() == val) return;\n"
+                "\t_preloadMediaMaxSizeMb = val;\n"
+                "\tsave();\n"
                 "}",
             ),
             (
@@ -133,7 +157,8 @@ def main() -> int:
                 '\t\t{"saveDeletedMessages", s._saveDeletedMessages.current()},\n'
                 '\t\t{"saveMessagesHistory", s._saveMessagesHistory.current()},\n'
                 '\t\t{"saveForBots", s._saveForBots.current()},\n'
-                '\t\t{"preloadMedia", s._preloadMedia.current()},',
+                '\t\t{"preloadMedia", s._preloadMedia.current()},\n'
+                '\t\t{"preloadMediaMaxSizeMb", s._preloadMediaMaxSizeMb.current()},',
             ),
             (
                 '\ts._saveDeletedMessages = j.value("saveDeletedMessages", defaults._saveDeletedMessages.current());\n'
@@ -142,7 +167,8 @@ def main() -> int:
                 '\ts._saveDeletedMessages = j.value("saveDeletedMessages", defaults._saveDeletedMessages.current());\n'
                 '\ts._saveMessagesHistory = j.value("saveMessagesHistory", defaults._saveMessagesHistory.current());\n'
                 '\ts._saveForBots = j.value("saveForBots", defaults._saveForBots.current());\n'
-                '\ts._preloadMedia = j.value("preloadMedia", defaults._preloadMedia.current());',
+                '\ts._preloadMedia = j.value("preloadMedia", defaults._preloadMedia.current());\n'
+                '\ts._preloadMediaMaxSizeMb = j.value("preloadMediaMaxSizeMb", defaults._preloadMediaMaxSizeMb.current());',
             ),
         ],
     )
@@ -322,13 +348,16 @@ def main() -> int:
                 "\t\t\t}\n"
                 "\t\t\treturn;\n"
                 "\t\t}\n"
+                "\t\tconst auto maxSizeMb = AyuSettings::getInstance().preloadMediaMaxSizeMb();\n"
+                "\t\tif (maxSizeMb == 0) {\n"
+                "\t\t\treturn;\n"
+                "\t\t}\n"
                 "\t\tconst auto isPreloadableFile = document->isVideoFile()\n"
                 "\t\t\t|| document->isVideoMessage()\n"
                 "\t\t\t|| (document->isImage() && !document->sticker());\n"
-                "\t\tconstexpr auto kMaxPreloadMediaSize = int64(50) * 1024 * 1024;\n"
                 "\t\tif (!isPreloadableFile\n"
                 "\t\t\t|| document->size <= 0\n"
-                "\t\t\t|| document->size > kMaxPreloadMediaSize) {\n"
+                "\t\t\t|| (maxSizeMb > 0 && document->size > int64(maxSizeMb) * 1024 * 1024)) {\n"
                 "\t\t\treturn;\n"
                 "\t\t}\n"
                 "\t\tauto &session = item->history()->session();\n"
@@ -456,6 +485,54 @@ def main() -> int:
                 "\t\t.getter = &AyuSettings::preloadMedia,\n"
                 "\t\t.setter = &AyuSettings::setPreloadMedia,\n"
                 "\t});\n"
+                "\tbuilder.scope([&] {\n"
+                "\t\tconst auto presets = std::vector<int>{\n"
+                "\t\t\t0, 10, 25, 50, 100, 250, 500, 1024, 2048, -1,\n"
+                "\t\t};\n"
+                "\t\tconst auto currentMb = AyuSettings::getInstance().preloadMediaMaxSizeMb();\n"
+                "\t\tauto initialIndex = 3;\n"
+                "\t\tfor (auto i = 0; i < int(presets.size()); ++i) {\n"
+                "\t\t\tif (presets[i] == currentMb) {\n"
+                "\t\t\t\tinitialIndex = i;\n"
+                "\t\t\t\tbreak;\n"
+                "\t\t\t}\n"
+                "\t\t}\n"
+                "\t\tif (currentMb > 0 && presets[initialIndex] != currentMb) {\n"
+                "\t\t\tinitialIndex = int(presets.size()) - 2;\n"
+                "\t\t\tfor (auto i = 1; i < int(presets.size()) - 1; ++i) {\n"
+                "\t\t\t\tif (presets[i] >= currentMb) {\n"
+                "\t\t\t\t\tinitialIndex = i;\n"
+                "\t\t\t\t\tbreak;\n"
+                "\t\t\t\t}\n"
+                "\t\t\t}\n"
+                "\t\t} else if (currentMb < 0) {\n"
+                "\t\t\tinitialIndex = int(presets.size()) - 1;\n"
+                "\t\t}\n"
+                "\t\tayu.addChooseButton({\n"
+                '\t\t\t.id = u"ayu/preloadMediaMaxSizeMb"_q,\n'
+                "\t\t\t.title = tr::ayu_PreloadMediaMaxSize(),\n"
+                "\t\t\t.boxTitle = tr::ayu_PreloadMediaMaxSize(),\n"
+                "\t\t\t.initialSelection = initialIndex,\n"
+                "\t\t\t.options = {\n"
+                "\t\t\t\ttr::ayu_PreloadMediaPhotosOnly(tr::now),\n"
+                '\t\t\t\tu"10 MB"_q,\n'
+                '\t\t\t\tu"25 MB"_q,\n'
+                '\t\t\t\tu"50 MB"_q,\n'
+                '\t\t\t\tu"100 MB"_q,\n'
+                '\t\t\t\tu"250 MB"_q,\n'
+                '\t\t\t\tu"500 MB"_q,\n'
+                '\t\t\t\tu"1 GB"_q,\n'
+                '\t\t\t\tu"2 GB"_q,\n'
+                "\t\t\t\ttr::ayu_PreloadMediaUnlimited(tr::now),\n"
+                "\t\t\t},\n"
+                "\t\t\t.setter = [presets](int index) {\n"
+                "\t\t\t\tif (index >= 0 && index < int(presets.size())) {\n"
+                "\t\t\t\t\tAyuSettings::getInstance().setPreloadMediaMaxSizeMb(\n"
+                "\t\t\t\t\t\tpresets[index]);\n"
+                "\t\t\t\t}\n"
+                "\t\t\t},\n"
+                "\t\t});\n"
+                "\t}, AyuSettings::getInstance().preloadMediaValue());\n"
                 "\tbuilder.addSkip();\n"
                 "\tbuilder.addDividerText(tr::ayu_PreloadMediaDescription());\n"
                 "\tbuilder.addSkip();\n"
