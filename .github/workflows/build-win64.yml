@@ -286,7 +286,7 @@ jobs:
           printf 'static const char *AlphaPrivateKey = "%s";\n' \
             "$(random_key)" > "$TBUILD/DesktopPrivate/alpha_private.h"
 
-      - name: Detect MSVC toolset matching cached libraries
+      - name: Detect and patch MSVC toolset in cmake/run_cmake.py
         shell: bash
         run: |
           echo "VCToolsVersion=$VCToolsVersion"
@@ -297,13 +297,31 @@ jobs:
           fi
           echo "CMAKE_TOOLSET=$TOOLSET" >> "$GITHUB_ENV"
           echo "Selected CMake toolset: $TOOLSET"
+          TOOLSET="$TOOLSET" python - <<'PY'
+          import os, pathlib
+          p = pathlib.Path(os.environ["TBUILD"]) / "AyuGramDesktop" / "cmake" / "run_cmake.py"
+          text = p.read_text(encoding="utf-8")
+          toolset = os.environ["TOOLSET"]
+          if "'-T v143'" in text:
+              text = text.replace("'-T v143'", f"'-T {toolset}'")
+              p.write_text(text, encoding="utf-8")
+              print(f"Patched cmake/run_cmake.py: '-T v143' -> '-T {toolset}'")
+          elif '"-T v143"' in text:
+              text = text.replace('"-T v143"', f'"-T {toolset}"')
+              p.write_text(text, encoding="utf-8")
+              print(f"Patched cmake/run_cmake.py: \"-T v143\" -> \"-T {toolset}\"")
+          else:
+              print("No hardcoded -T v143 found in cmake/run_cmake.py:")
+              for line in text.splitlines():
+                  if "-T" in line:
+                      print("  ", line)
+          PY
 
       - name: Configure and Build AyuGram Release
         run: |
           cd %TBUILD%\AyuGramDesktop\Telegram
           call configure.bat ^
             x64 ^
-            -T%CMAKE_TOOLSET% ^
             -D TDESKTOP_API_ID=${{ inputs.api_id || '2040' }} ^
             -D TDESKTOP_API_HASH=${{ inputs.api_hash || 'b18441a1ff607e10a989891a5462e627' }} ^
             -D CMAKE_CONFIGURATION_TYPES=Release ^
