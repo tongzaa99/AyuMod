@@ -51,7 +51,7 @@ jobs:
           cd "$TBUILD/AyuGramDesktop"
           git submodule update --init --depth=1
 
-      - name: Patch prepare.py for MSYS2 UCRT64
+      - name: Patch prepare.py for MSYS2 UCRT64, dav1d 1.5.5, and breakpad
         shell: bash
         run: |
           python - <<'PY'
@@ -66,12 +66,16 @@ jobs:
               ("mingw-w64-x86_64-nasm", "mingw-w64-ucrt-x86_64-nasm"),
               ("mingw-w64-x86_64-perl", "mingw-w64-ucrt-x86_64-perl"),
               ("mingw-w64-x86_64-pkgconf", "mingw-w64-ucrt-x86_64-pkgconf"),
+              ("git clone -b 1.5.4 https://code.videolan.org/videolan/dav1d.git", "git clone -b 1.5.5 https://code.videolan.org/videolan/dav1d.git"),
+              ('msbuild -m dump_syms.vcxproj /property:Configuration=Release /property:Platform="x64" %ToolsetProp%', "echo Skipping dump_syms"),
           ]
+          applied = 0
           for old, new in replacements:
               if old in text:
                   text = text.replace(old, new)
+                  applied += 1
           p.write_text(text, encoding="utf-8")
-          print("Patched prepare.py for MSYS2 UCRT64")
+          print(f"Patched prepare.py ({applied}/{len(replacements)} replacements applied)")
           PY
 
       - name: Compute cache key and setup git
@@ -105,6 +109,7 @@ jobs:
           key: win64-third-party-${{ env.CACHE_KEY }}-final
           restore-keys: |
             win64-third-party-${{ env.CACHE_KEY }}-
+            win64-third-party-
 
       - name: Restore Libraries cache
         id: cache-libs
@@ -119,6 +124,7 @@ jobs:
           key: win64-libs-${{ env.CACHE_KEY }}-final
           restore-keys: |
             win64-libs-${{ env.CACHE_KEY }}-
+            win64-libs-
 
       - name: Restore Qt cache
         id: cache-qt
@@ -130,6 +136,7 @@ jobs:
           key: win64-qt-${{ env.CACHE_KEY }}-final
           restore-keys: |
             win64-qt-${{ env.CACHE_KEY }}-
+            win64-qt-
 
       - name: Build third-party libraries (resumable across runs)
         id: prepare
