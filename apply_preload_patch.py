@@ -69,6 +69,9 @@ def main() -> int:
                 '"ayu_PreloadRecentMedia" = "Preload Recent Media";\n'
                 '"ayu_PreloadRecentMediaQueued" = "Preloading media for {item} recent messages...";\n'
                 '"ayu_PreloadRecentMediaNone" = "No recent media to preload in this chat.";\n'
+                '"ayu_RepostStory" = "Repost Story";\n'
+                '"ayu_RepostStoryDone" = "Story reposted.";\n'
+                '"ayu_RepostStoryLoading" = "Downloading & reposting story...";\n'
                 '"ayu_PreloadMediaDescription" = "Automatically preloads photos and videos from incoming messages in the background so they remain viewable even after Telegram\'s file reference expires (~2 hours) or messages are deleted.";',
             ),
         ],
@@ -936,7 +939,10 @@ def main() -> int:
                 "\tstd::shared_ptr<ChatHelpers::Show> show,\n"
                 "\tstd::vector<FullStoryId> ids,\n"
                 "\tbool viewerStyle = false,\n"
-                "\tFn<void()> sentCallback = nullptr);",
+                "\tFn<void()> sentCallback = nullptr);\n\n"
+                "void RepostStory(\n"
+                "\tstd::shared_ptr<ChatHelpers::Show> show,\n"
+                "\tFullStoryId id);",
             ),
         ],
     )
@@ -945,6 +951,61 @@ def main() -> int:
         root,
         "Telegram/SourceFiles/media/stories/media_stories_share.cpp",
         [
+            (
+                '#include "api/api_common.h"\n'
+                '#include "apiwrap.h"\n'
+                '#include "base/random.h"\n'
+                '#include "boxes/share_box.h"\n'
+                '#include "chat_helpers/compose/compose_show.h"\n'
+                '#include "data/business/data_shortcut_messages.h"\n'
+                '#include "data/data_channel.h"\n'
+                '#include "data/data_chat_participant_status.h"\n'
+                '#include "data/data_forum_topic.h"\n'
+                '#include "data/data_histories.h"\n'
+                '#include "data/data_peer.h"\n'
+                '#include "data/data_session.h"\n'
+                '#include "data/data_stories.h"\n'
+                '#include "data/data_thread.h"\n'
+                '#include "data/data_user.h"\n'
+                '#include "history/history.h"\n'
+                '#include "history/history_item_helpers.h" // GetErrorForSending.\n'
+                '#include "history/view/history_view_context_menu.h" // CopyStoryLink.\n'
+                '#include "lang/lang_keys.h"\n'
+                '#include "main/main_session.h"\n'
+                '#include "settings/settings_credits_graphics.h"\n'
+                '#include "ui/boxes/confirm_box.h"\n'
+                '#include "ui/text/text_utilities.h"',
+                '#include "api/api_common.h"\n'
+                '#include "apiwrap.h"\n'
+                '#include "lang_auto.h"\n'
+                '#include "ayu/features/forward/ayu_sync.h"\n'
+                '#include "base/random.h"\n'
+                '#include "boxes/share_box.h"\n'
+                '#include "chat_helpers/compose/compose_show.h"\n'
+                '#include "data/business/data_shortcut_messages.h"\n'
+                '#include "data/data_channel.h"\n'
+                '#include "data/data_chat_participant_status.h"\n'
+                '#include "data/data_document.h"\n'
+                '#include "data/data_forum_topic.h"\n'
+                '#include "data/data_histories.h"\n'
+                '#include "data/data_peer.h"\n'
+                '#include "data/data_photo.h"\n'
+                '#include "data/data_session.h"\n'
+                '#include "data/data_stories.h"\n'
+                '#include "data/data_thread.h"\n'
+                '#include "data/data_user.h"\n'
+                '#include "history/history.h"\n'
+                '#include "history/history_item_helpers.h" // GetErrorForSending.\n'
+                '#include "history/view/history_view_context_menu.h" // CopyStoryLink.\n'
+                '#include "lang/lang_keys.h"\n'
+                '#include "main/main_session.h"\n'
+                '#include "settings/settings_credits_graphics.h"\n'
+                '#include "storage/storage_media_prepare.h"\n'
+                '#include "styles/style_boxes.h"\n'
+                '#include "ui/boxes/confirm_box.h"\n'
+                '#include "ui/chat/attach/attach_prepare.h"\n'
+                '#include "ui/text/text_utilities.h"',
+            ),
             (
                 "[[nodiscard]] object_ptr<Ui::BoxContent> PrepareShareBox(\n"
                 "\t\tstd::shared_ptr<ChatHelpers::Show> show,\n"
@@ -1279,6 +1340,7 @@ def main() -> int:
                 "\t\t}\n\n"
                 "\t\tconst auto api = &session->api();\n"
                 "\t\tauto &histories = session->data().histories();\n"
+                "\t\tauto restrictedStories = std::vector<not_null<Data::Story*>>();\n"
                 "\t\tfor (const auto &thread : result) {\n"
                 "\t\t\tconst auto action = Api::SendAction(thread, options);\n"
                 "\t\t\tif (!comment.text.isEmpty()) {\n"
@@ -1294,11 +1356,18 @@ def main() -> int:
                 "\t\t\t\tif (story->call()) {\n"
                 "\t\t\t\t\tcontinue;\n"
                 "\t\t\t\t}\n"
+                "\t\t\t\tif (!story->canShare()) {\n"
+                "\t\t\t\t\tif (thread == result.front()\n"
+                "\t\t\t\t\t\t&& (story->photo() || story->document())) {\n"
+                "\t\t\t\t\t\trestrictedStories.push_back(story);\n"
+                "\t\t\t\t\t}\n"
+                "\t\t\t\t\tcontinue;\n"
+                "\t\t\t\t}\n"
                 "\t\t\t\tconst auto peer = story->peer();\n"
                 "\t\t\t\tconst auto storyId = story->id();\n"
                 "\t\t\t\tconst auto randomId = base::RandomValue<uint64>();\n"
                 "\t\t\t\tusing SendFlag = MTPmessages_SendMedia::Flag;\n"
-                "\t\t\t\tauto sendFlags = SendFlag(0);\n"
+                "\t\t\t\tauto sendFlags = SendFlag(0) | SendFlag(0);\n"
                 "\t\t\t\tif (action.replyTo) {\n"
                 "\t\t\t\t\tsendFlags |= SendFlag::f_reply_to;\n"
                 "\t\t\t\t}\n"
@@ -1375,6 +1444,87 @@ def main() -> int:
                 "\t\t\t\t++state->requests;\n"
                 "\t\t\t}\n"
                 "\t\t}\n"
+                "\t\tif (!restrictedStories.empty()) {\n"
+                "\t\t\tstruct RestrictedStoryItem {\n"
+                "\t\t\t\tFullStoryId id;\n"
+                "\t\t\t\tPhotoData *photo = nullptr;\n"
+                "\t\t\t\tDocumentData *document = nullptr;\n"
+                "\t\t\t\tTextWithTags caption;\n"
+                "\t\t\t};\n"
+                "\t\t\tauto itemsToUpload = std::vector<RestrictedStoryItem>();\n"
+                "\t\t\titemsToUpload.reserve(restrictedStories.size());\n"
+                "\t\t\tfor (const auto &story : restrictedStories) {\n"
+                "\t\t\t\titemsToUpload.push_back({\n"
+                "\t\t\t\t\t.id = story->fullId(),\n"
+                "\t\t\t\t\t.photo = story->photo(),\n"
+                "\t\t\t\t\t.document = story->document(),\n"
+                "\t\t\t\t\t.caption = TextWithTags{ story->caption().text },\n"
+                "\t\t\t\t});\n"
+                "\t\t\t}\n"
+                "\t\t\tauto actions = std::vector<Api::SendAction>();\n"
+                "\t\t\tactions.reserve(result.size());\n"
+                "\t\t\tfor (const auto &thread : result) {\n"
+                "\t\t\t\tactions.push_back(Api::SendAction(thread, options));\n"
+                "\t\t\t}\n"
+                "\t\t\tconst auto weakSession = base::make_weak(session);\n"
+                "\t\t\tcrl::async([=, itemsToUpload = std::move(itemsToUpload), actions = std::move(actions)]() mutable {\n"
+                "\t\t\t\tconst auto strongSession = weakSession.get();\n"
+                "\t\t\t\tif (!strongSession) {\n"
+                "\t\t\t\t\treturn;\n"
+                "\t\t\t\t}\n"
+                "\t\t\t\tfor (auto &entry : itemsToUpload) {\n"
+                "\t\t\t\t\tauto path = QString();\n"
+                "\t\t\t\t\tauto mediaType = SendMediaType::Photo;\n"
+                "\t\t\t\t\tif (entry.document) {\n"
+                "\t\t\t\t\t\tpath = AyuSync::loadDocumentSync(\n"
+                "\t\t\t\t\t\t\tstrongSession,\n"
+                "\t\t\t\t\t\t\tentry.document,\n"
+                "\t\t\t\t\t\t\tentry.id,\n"
+                "\t\t\t\t\t\t\tnullptr);\n"
+                "\t\t\t\t\t\tmediaType = (entry.document->isVideoFile() || entry.document->isGifv())\n"
+                "\t\t\t\t\t\t\t? SendMediaType::Photo\n"
+                "\t\t\t\t\t\t\t: SendMediaType::File;\n"
+                "\t\t\t\t\t} else if (entry.photo) {\n"
+                "\t\t\t\t\t\tAyuSync::loadPhotoSync(\n"
+                "\t\t\t\t\t\t\tstrongSession,\n"
+                "\t\t\t\t\t\t\tentry.photo,\n"
+                "\t\t\t\t\t\t\tentry.id,\n"
+                "\t\t\t\t\t\t\tnullptr);\n"
+                "\t\t\t\t\t\tpath = AyuSync::filePath(strongSession, entry.photo);\n"
+                "\t\t\t\t\t\tmediaType = SendMediaType::Photo;\n"
+                "\t\t\t\t\t}\n"
+                "\t\t\t\t\tif (path.isEmpty()) {\n"
+                "\t\t\t\t\t\tcontinue;\n"
+                "\t\t\t\t\t}\n"
+                "\t\t\t\t\tauto prepared = Ui::PreparedFile(path);\n"
+                "\t\t\t\t\tif (entry.document) {\n"
+                "\t\t\t\t\t\tprepared.displayName = AyuSync::documentFileName(entry.document);\n"
+                "\t\t\t\t\t}\n"
+                "\t\t\t\t\tStorage::PrepareDetails(prepared, st::sendMediaPreviewSize, PhotoSideLimit());\n"
+                "\t\t\t\t\tauto group = Ui::PreparedGroup();\n"
+                "\t\t\t\t\tgroup.list.files.push_back(std::move(prepared));\n"
+                "\t\t\t\t\tfor (const auto &action : actions) {\n"
+                "\t\t\t\t\t\tauto captionCopy = entry.caption;\n"
+                "\t\t\t\t\t\tAyuSync::sendDocumentSync(\n"
+                "\t\t\t\t\t\t\tstrongSession,\n"
+                "\t\t\t\t\t\t\tgroup,\n"
+                "\t\t\t\t\t\t\tmediaType,\n"
+                "\t\t\t\t\t\t\tstd::move(captionCopy),\n"
+                "\t\t\t\t\t\t\taction);\n"
+                "\t\t\t\t\t}\n"
+                "\t\t\t\t}\n"
+                "\t\t\t});\n"
+                "\t\t\tif (!state->requests) {\n"
+                "\t\t\t\tif (show->valid()) {\n"
+                "\t\t\t\t\tshow->showToast(tr::lng_share_done(tr::now));\n"
+                "\t\t\t\t\tshow->hideLayer();\n"
+                "\t\t\t\t}\n"
+                "\t\t\t\tif (sentCallback) {\n"
+                "\t\t\t\t\tsentCallback();\n"
+                "\t\t\t\t}\n"
+                "\t\t\t}\n"
+                "\t\t\treturn;\n"
+                "\t\t}\n"
                 "\t\tif (!state->requests) {\n"
                 "\t\t\tif (show->valid()) {\n"
                 "\t\t\t\tshow->hideLayer();\n"
@@ -1396,7 +1546,320 @@ def main() -> int:
                 "\t\t.st = st.shareBox ? *st.shareBox : ShareBoxStyleOverrides(),\n"
                 "\t\t.moneyRestrictionError = ShareMessageMoneyRestrictionError(),\n"
                 "\t});\n"
+                "}\n\n"
+                "void RepostStory(\n"
+                "\t\tstd::shared_ptr<ChatHelpers::Show> show,\n"
+                "\t\tFullStoryId id) {\n"
+                "\tif (!show || !show->valid() || !id) {\n"
+                "\t\treturn;\n"
+                "\t}\n"
+                "\tconst auto session = &show->session();\n"
+                "\tconst auto stories = &session->data().stories();\n"
+                "\tconst auto run = [=] {\n"
+                "\t\tif (!show->valid()) {\n"
+                "\t\t\treturn;\n"
+                "\t\t}\n"
+                "\t\tconst auto maybeStory = stories->lookup(id);\n"
+                "\t\tif (!maybeStory) {\n"
+                "\t\t\treturn;\n"
+                "\t\t}\n"
+                "\t\tconst auto story = *maybeStory;\n"
+                "\t\tif (story->call()) {\n"
+                "\t\t\treturn;\n"
+                "\t\t}\n"
+                "\t\tconst auto api = &session->api();\n"
+                "\t\tif (story->canShare()) {\n"
+                "\t\t\tusing Flag = MTPstories_SendStory::Flag;\n"
+                "\t\t\tconst auto flags = Flag::f_fwd_from_id;\n"
+                "\t\t\tapi->request(MTPstories_SendStory(\n"
+                "\t\t\t\tMTP_flags(flags),\n"
+                "\t\t\t\tsession->user()->input(),\n"
+                "\t\t\t\tMTP_inputMediaStory(story->peer()->input(), MTP_int(story->id())),\n"
+                "\t\t\t\tMTPVector<MTPMediaArea>(),\n"
+                "\t\t\t\tMTPstring(),\n"
+                "\t\t\t\tMTPVector<MTPMessageEntity>(),\n"
+                "\t\t\t\tMTP_vector<MTPInputPrivacyRule>(1, MTP_inputPrivacyValueAllowAll()),\n"
+                "\t\t\t\tMTP_long(base::RandomValue<uint64>()),\n"
+                "\t\t\t\tMTPint(),\n"
+                "\t\t\t\tstory->peer()->input(),\n"
+                "\t\t\t\tMTP_int(story->id()),\n"
+                "\t\t\t\tMTPVector<MTPint>(),\n"
+                "\t\t\t\tMTPInputDocument()\n"
+                "\t\t\t)).done([=](const MTPUpdates &result) {\n"
+                "\t\t\t\tapi->applyUpdates(result);\n"
+                "\t\t\t\tif (show->valid()) {\n"
+                "\t\t\t\t\tshow->showToast(tr::ayu_RepostStoryDone(tr::now));\n"
+                "\t\t\t\t}\n"
+                "\t\t\t}).fail([=](const MTP::Error &error) {\n"
+                "\t\t\t\tif (show->valid()) {\n"
+                "\t\t\t\t\tshow->showToast(error.type());\n"
+                "\t\t\t\t}\n"
+                "\t\t\t}).send();\n"
+                "\t\t\treturn;\n"
+                "\t\t}\n"
+                "\t\tconst auto photo = story->photo();\n"
+                "\t\tconst auto document = story->document();\n"
+                "\t\tif (!photo && !document) {\n"
+                "\t\t\treturn;\n"
+                "\t\t}\n"
+                "\t\tshow->showToast(tr::ayu_RepostStoryLoading(tr::now));\n"
+                "\t\tconst auto captionText = story->caption().text;\n"
+                "\t\tconst auto weakSession = base::make_weak(session);\n"
+                "\t\tcrl::async([=] {\n"
+                "\t\t\tconst auto strongSession = weakSession.get();\n"
+                "\t\t\tif (!strongSession) {\n"
+                "\t\t\t\treturn;\n"
+                "\t\t\t}\n"
+                "\t\t\tauto path = QString();\n"
+                "\t\t\tauto mediaType = SendMediaType::Photo;\n"
+                "\t\t\tauto displayName = QString();\n"
+                "\t\t\tif (document) {\n"
+                "\t\t\t\tpath = AyuSync::loadDocumentSync(strongSession, document, id, nullptr);\n"
+                "\t\t\t\tmediaType = (document->isVideoFile() || document->isGifv())\n"
+                "\t\t\t\t\t? SendMediaType::Photo\n"
+                "\t\t\t\t\t: SendMediaType::File;\n"
+                "\t\t\t\tdisplayName = AyuSync::documentFileName(document);\n"
+                "\t\t\t} else if (photo) {\n"
+                "\t\t\t\tAyuSync::loadPhotoSync(strongSession, photo, id, nullptr);\n"
+                "\t\t\t\tpath = AyuSync::filePath(strongSession, photo);\n"
+                "\t\t\t\tmediaType = SendMediaType::Photo;\n"
+                "\t\t\t}\n"
+                "\t\t\tif (path.isEmpty()) {\n"
+                "\t\t\t\treturn;\n"
+                "\t\t\t}\n"
+                "\t\t\tconst auto uploaded = AyuSync::uploadFileSync(\n"
+                "\t\t\t\tstrongSession,\n"
+                "\t\t\t\tstrongSession->user(),\n"
+                "\t\t\t\tpath,\n"
+                "\t\t\t\tmediaType,\n"
+                "\t\t\t\tfalse,\n"
+                "\t\t\t\tdisplayName);\n"
+                "\t\t\tif (!uploaded.photo && !uploaded.document) {\n"
+                "\t\t\t\treturn;\n"
+                "\t\t\t}\n"
+                "\t\t\tcrl::on_main([=] {\n"
+                "\t\t\t\tif (!show->valid()) {\n"
+                "\t\t\t\t\treturn;\n"
+                "\t\t\t\t}\n"
+                "\t\t\t\tconst auto media = uploaded.photo\n"
+                "\t\t\t\t\t? MTP_inputMediaPhoto(\n"
+                "\t\t\t\t\t\tMTP_flags(0),\n"
+                "\t\t\t\t\t\tuploaded.photo->mtpInput(),\n"
+                "\t\t\t\t\t\tMTPint())\n"
+                "\t\t\t\t\t: MTP_inputMediaDocument(\n"
+                "\t\t\t\t\t\tMTP_flags(0),\n"
+                "\t\t\t\t\t\tuploaded.document->mtpInput(),\n"
+                "\t\t\t\t\t\tMTPint(),\n"
+                "\t\t\t\t\t\tMTPstring());\n"
+                "\t\t\t\tusing Flag = MTPstories_SendStory::Flag;\n"
+                "\t\t\t\tconst auto flags = captionText.isEmpty()\n"
+                "\t\t\t\t\t? MTPstories_SendStory::Flags(0)\n"
+                "\t\t\t\t\t: MTPstories_SendStory::Flags(Flag::f_caption);\n"
+                "\t\t\t\tstrongSession->api().request(MTPstories_SendStory(\n"
+                "\t\t\t\t\tMTP_flags(flags),\n"
+                "\t\t\t\t\tstrongSession->user()->input(),\n"
+                "\t\t\t\t\tmedia,\n"
+                "\t\t\t\t\tMTPVector<MTPMediaArea>(),\n"
+                "\t\t\t\t\tMTP_string(captionText),\n"
+                "\t\t\t\t\tMTPVector<MTPMessageEntity>(),\n"
+                "\t\t\t\t\tMTP_vector<MTPInputPrivacyRule>(1, MTP_inputPrivacyValueAllowAll()),\n"
+                "\t\t\t\t\tMTP_long(base::RandomValue<uint64>()),\n"
+                "\t\t\t\t\tMTPint(),\n"
+                "\t\t\t\t\tMTPInputPeer(),\n"
+                "\t\t\t\t\tMTPint(),\n"
+                "\t\t\t\t\tMTPVector<MTPint>(),\n"
+                "\t\t\t\t\tMTPInputDocument()\n"
+                "\t\t\t\t)).done([=](const MTPUpdates &result) {\n"
+                "\t\t\t\t\tstrongSession->api().applyUpdates(result);\n"
+                "\t\t\t\t\tif (show->valid()) {\n"
+                "\t\t\t\t\t\tshow->showToast(tr::ayu_RepostStoryDone(tr::now));\n"
+                "\t\t\t\t\t}\n"
+                "\t\t\t\t}).fail([=](const MTP::Error &error) {\n"
+                "\t\t\t\t\tif (show->valid()) {\n"
+                "\t\t\t\t\t\tshow->showToast(error.type());\n"
+                "\t\t\t\t\t}\n"
+                "\t\t\t\t}).send();\n"
+                "\t\t\t});\n"
+                "\t\t});\n"
+                "\t};\n"
+                "\tif (stories->lookup(id)) {\n"
+                "\t\trun();\n"
+                "\t} else {\n"
+                "\t\tstories->resolve(id, run);\n"
+                "\t}\n"
+                "}\n"
+                "\n"
+                "QString FormatShareAtTime(TimeId seconds) {\n"
+                "\tconst auto minutes = seconds / 60;\n"
+                "\tconst auto h = minutes / 60;\n"
+                "\tconst auto m = minutes % 60;\n"
+                "\tconst auto s = seconds % 60;\n"
+                "\tconst auto zero = QChar('0');\n"
+                "\treturn h\n"
+                "\t\t? u\"%1:%2:%3\"_q.arg(h).arg(m, 2, 10, zero).arg(s, 2, 10, zero)\n"
+                "\t\t: u\"%1:%2\"_q.arg(m).arg(s, 2, 10, zero);\n"
+                "}\n"
+                "\n"
+                "object_ptr<Ui::BoxContent> PrepareShareAtTimeBox(\n"
+                "\t\tstd::shared_ptr<ChatHelpers::Show> show,\n"
+                "\t\tnot_null<HistoryItem*> item,\n"
+                "\t\tTimeId videoTimestamp) {\n"
+                "\tconst auto id = item->fullId();\n"
+                "\tconst auto history = item->history();\n"
+                "\tconst auto owner = &history->owner();\n"
+                "\tconst auto session = &history->session();\n"
+                "\tconst auto canCopyLink = item->hasDirectLink()\n"
+                "\t\t&& history->peer->isBroadcast()\n"
+                "\t\t&& history->peer->asBroadcast()->hasUsername();\n"
+                "\tconst auto hasCaptions = item->media()\n"
+                "\t\t&& !item->originalText().text.isEmpty()\n"
+                "\t\t&& item->media()->allowsEditCaption();\n"
+                "\tconst auto hasOnlyForcedForwardedInfo = !hasCaptions\n"
+                "\t\t&& item->media()\n"
+                "\t\t&& item->media()->forceForwardedInfo();\n"
+                "\n"
+                "\tauto copyCallback = [=] {\n"
+                "\t\tconst auto item = owner->message(id);\n"
+                "\t\tif (!item) {\n"
+                "\t\t\treturn;\n"
+                "\t\t}\n"
+                "\t\tCopyPostLink(\n"
+                "\t\t\tshow,\n"
+                "\t\t\titem->fullId(),\n"
+                "\t\t\tHistoryView::Context::History,\n"
+                "\t\t\tvideoTimestamp);\n"
+                "\t};\n"
+                "\n"
+                "\tconst auto requiredRight = item->requiredSendRight();\n"
+                "\tconst auto requiresInline = item->requiresSendInlineRight();\n"
+                "\tauto filterCallback = [=](not_null<Data::Thread*> thread) {\n"
+                "\t\tif (const auto user = thread->peer()->asUser()) {\n"
+                "\t\t\tif (user->canSendIgnoreMoneyRestrictions()) {\n"
+                "\t\t\t\treturn true;\n"
+                "\t\t\t}\n"
+                "\t\t}\n"
+                "\t\treturn Data::CanSend(thread, requiredRight)\n"
+                "\t\t\t&& (!requiresInline\n"
+                "\t\t\t\t|| Data::CanSend(thread, ChatRestriction::SendInline));\n"
+                "\t};\n"
+                "\tauto copyLinkCallback = canCopyLink\n"
+                "\t\t? Fn<void()>(std::move(copyCallback))\n"
+                "\t\t: Fn<void()>();\n"
+                "\tconst auto st = ::Settings::DarkCreditsEntryBoxStyle();\n"
+                "\treturn Box<ShareBox>(ShareBox::Descriptor{\n"
+                "\t\t.session = session,\n"
+                "\t\t.copyCallback = std::move(copyLinkCallback),\n"
+                "\t\t.countMessagesCallback = ShareBox::DefaultForwardCountMessages(\n"
+                "\t\t\thistory,\n"
+                "\t\t\t{ id }),\n"
+                "\t\t.submitCallback = ShareBox::DefaultForwardCallback(\n"
+                "\t\t\tshow,\n"
+                "\t\t\thistory,\n"
+                "\t\t\t{ id },\n"
+                "\t\t\tvideoTimestamp),\n"
+                "\t\t.filterCallback = std::move(filterCallback),\n"
+                "\t\t.titleOverride = tr::lng_share_at_time_title(\n"
+                "\t\t\tlt_time,\n"
+                "\t\t\trpl::single(FormatShareAtTime(videoTimestamp))),\n"
+                "\t\t.st = st.shareBox ? *st.shareBox : ShareBoxStyleOverrides(),\n"
+                "\t\t.forwardOptions = {\n"
+                "\t\t\t.sendersCount = ItemsForwardSendersCount({ item }),\n"
+                "\t\t\t.captionsCount = ItemsForwardCaptionsCount({ item }),\n"
+                "\t\t\t.show = !hasOnlyForcedForwardedInfo,\n"
+                "\t\t},\n"
+                "\t\t.moneyRestrictionError = ShareMessageMoneyRestrictionError(),\n"
+                "\t});\n"
+                "}\n"
+                "\n"
+                "} // namespace Media::Stories",
+            ),
+        ],
+    )
+
+    apply_edits(
+        root,
+        "Telegram/SourceFiles/media/stories/media_stories_controller.h",
+        [
+            (
+                "\tvoid shareRequested();",
+                "\tvoid shareRequested();\n"
+                "\tvoid repostRequested();",
+            ),
+        ],
+    )
+
+    apply_edits(
+        root,
+        "Telegram/SourceFiles/media/stories/media_stories_controller.cpp",
+        [
+            (
+                "void Controller::shareRequested() {\n"
+                "\tconst auto show = _delegate->storiesShow();\n"
+                "\tif (auto box = PrepareShareBox(show, _shown, true)) {\n"
+                "\t\tshow->show(std::move(box));\n"
+                "\t}\n"
                 "}",
+                "void Controller::shareRequested() {\n"
+                "\tconst auto show = _delegate->storiesShow();\n"
+                "\tif (auto box = PrepareShareBox(show, _shown, true)) {\n"
+                "\t\tshow->show(std::move(box));\n"
+                "\t}\n"
+                "}\n\n"
+                "void Controller::repostRequested() {\n"
+                "\tRepostStory(_delegate->storiesShow(), _shown);\n"
+                "}",
+            ),
+        ],
+    )
+
+    apply_edits(
+        root,
+        "Telegram/SourceFiles/media/stories/media_stories_view.h",
+        [
+            (
+                "\tvoid shareRequested();",
+                "\tvoid shareRequested();\n"
+                "\tvoid repostRequested();",
+            ),
+        ],
+    )
+
+    apply_edits(
+        root,
+        "Telegram/SourceFiles/media/stories/media_stories_view.cpp",
+        [
+            (
+                "void View::shareRequested() {\n"
+                "\t_controller->shareRequested();\n"
+                "}",
+                "void View::shareRequested() {\n"
+                "\t_controller->shareRequested();\n"
+                "}\n\n"
+                "void View::repostRequested() {\n"
+                "\t_controller->repostRequested();\n"
+                "}",
+            ),
+        ],
+    )
+
+    apply_edits(
+        root,
+        "Telegram/SourceFiles/media/view/media_view_overlay_widget.cpp",
+        [
+            (
+                "\tif (story && story->canShare()) {\n"
+                "\t\taddAction(tr::lng_mediaview_forward(tr::now), [=] {\n"
+                "\t\t\t_stories->shareRequested();\n"
+                "\t\t}, &st::mediaMenuIconForward);\n"
+                "\t}",
+                "\tif (story && !story->call() && (story->canShare() || story->photo() || story->document())) {\n"
+                "\t\taddAction(tr::lng_mediaview_forward(tr::now), [=] {\n"
+                "\t\t\t_stories->shareRequested();\n"
+                "\t\t}, &st::mediaMenuIconForward);\n"
+                "\t\taddAction(tr::ayu_RepostStory(tr::now), [=] {\n"
+                "\t\t\t_stories->repostRequested();\n"
+                "\t\t}, &st::mediaMenuIconSaveStory);\n"
+                "\t}",
             ),
         ],
     )
@@ -1415,7 +1878,7 @@ def main() -> int:
                 "\treturn !_peer->isSelf();\n"
                 "}",
                 "bool Provider::hasSelectRestriction() {\n"
-                "\treturn _peer->session().frozen();\n"
+                "\treturn bool(_peer->session().frozen());\n"
                 "}",
             ),
             (
@@ -1425,7 +1888,8 @@ def main() -> int:
                 "\t\tresult.canDelete = story->canDelete();",
                 "\tif (maybeStory) {\n"
                 "\t\tconst auto story = *maybeStory;\n"
-                "\t\tresult.canForward = story->canShare();\n"
+                "\t\tresult.canForward = !story->call()\n"
+                "\t\t\t&& (story->canShare() || story->photo() || story->document());\n"
                 "\t\tresult.canDelete = story->canDelete();",
             ),
         ],
@@ -1542,6 +2006,24 @@ def main() -> int:
                 "\t}\n"
                 "}",
             ),
+            (
+                "\t\tif (const auto peer = _controller->key().storiesPeer()) {\n"
+                "\t\t\tif (!peer->isSelf() && IsStoryMsgId(globalId.itemId.msg)) {",
+                "\t\tif (const auto peer = _controller->key().storiesPeer()) {\n"
+                "\t\t\tif (IsStoryMsgId(globalId.itemId.msg)) {\n"
+                "\t\t\t\tconst auto storyId = FullStoryId{\n"
+                "\t\t\t\t\tglobalId.itemId.peer,\n"
+                "\t\t\t\t\tStoryIdFromMsgId(globalId.itemId.msg),\n"
+                "\t\t\t\t};\n"
+                "\t\t\t\t_contextMenu->addAction(\n"
+                "\t\t\t\t\ttr::ayu_RepostStory(tr::now),\n"
+                "\t\t\t\t\t[=] { ::Media::Stories::RepostStory(\n"
+                "\t\t\t\t\t\t_controller->parentController()->uiShow(),\n"
+                "\t\t\t\t\t\tstoryId); },\n"
+                "\t\t\t\t\t&st::menuIconStoriesSave);\n"
+                "\t\t\t}\n"
+                "\t\t\tif (!peer->isSelf() && IsStoryMsgId(globalId.itemId.msg)) {",
+            ),
         ],
     )
 
@@ -1636,7 +2118,11 @@ def main() -> int:
                 "\t\t\tconst auto show = request.navigation->uiShow();\n"
                 "\t\t\tconst auto stories = &show->session().data().stories();\n"
                 "\t\t\tconst auto maybeStory = stories->lookup(storyId);\n"
-                "\t\t\tif (!maybeStory || (*maybeStory)->canShare()) {\n"
+                "\t\t\tif (!maybeStory\n"
+                "\t\t\t\t|| (!(*maybeStory)->call()\n"
+                "\t\t\t\t\t&& ((*maybeStory)->canShare()\n"
+                "\t\t\t\t\t\t|| (*maybeStory)->photo()\n"
+                "\t\t\t\t\t\t|| (*maybeStory)->document()))) {\n"
                 "\t\t\t\tmenu->addAction(tr::lng_context_forward_msg(tr::now), [=] {\n"
                 "\t\t\t\t\tconst auto open = [=] {\n"
                 "\t\t\t\t\t\tif (!show->valid()) {\n"
@@ -1654,6 +2140,9 @@ def main() -> int:
                 "\t\t\t\t\t\tstories->resolve(storyId, open);\n"
                 "\t\t\t\t\t}\n"
                 "\t\t\t\t}, &st::menuIconForward);\n"
+                "\t\t\t\tmenu->addAction(tr::ayu_RepostStory(tr::now), [=] {\n"
+                "\t\t\t\t\t::Media::Stories::RepostStory(show, storyId);\n"
+                "\t\t\t\t}, &st::menuIconStoriesSave);\n"
                 "\t\t\t\treturn true;\n"
                 "\t\t\t}\n"
                 "\t\t}\n"
