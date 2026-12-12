@@ -986,6 +986,7 @@ def main() -> int:
                 '#include "data/data_channel.h"\n'
                 '#include "data/data_chat_participant_status.h"\n'
                 '#include "data/data_document.h"\n'
+                '#include "data/data_file_origin.h"\n'
                 '#include "data/data_forum_topic.h"\n'
                 '#include "data/data_histories.h"\n'
                 '#include "data/data_peer.h"\n'
@@ -1000,6 +1001,7 @@ def main() -> int:
                 '#include "lang/lang_keys.h"\n'
                 '#include "main/main_session.h"\n'
                 '#include "settings/settings_credits_graphics.h"\n'
+                '#include "storage/localimageloader.h"\n'
                 '#include "storage/storage_media_prepare.h"\n'
                 '#include "styles/style_boxes.h"\n'
                 '#include "ui/boxes/confirm_box.h"\n'
@@ -1645,10 +1647,13 @@ def main() -> int:
                 "\t\t\t\t\t? MTP_inputMediaPhoto(\n"
                 "\t\t\t\t\t\tMTP_flags(0),\n"
                 "\t\t\t\t\t\tuploaded.photo->mtpInput(),\n"
-                "\t\t\t\t\t\tMTPint())\n"
+                "\t\t\t\t\t\tMTPint(),\n"
+                "\t\t\t\t\t\tMTPInputDocument())\n"
                 "\t\t\t\t\t: MTP_inputMediaDocument(\n"
                 "\t\t\t\t\t\tMTP_flags(0),\n"
                 "\t\t\t\t\t\tuploaded.document->mtpInput(),\n"
+                "\t\t\t\t\t\tMTPInputPhoto(),\n"
+                "\t\t\t\t\t\tMTPint(),\n"
                 "\t\t\t\t\t\tMTPint(),\n"
                 "\t\t\t\t\t\tMTPstring());\n"
                 "\t\t\t\tusing Flag = MTPstories_SendStory::Flag;\n"
