@@ -69,6 +69,16 @@ def main() -> int:
                 '"ayu_PreloadRecentMedia" = "Preload Recent Media";\n'
                 '"ayu_PreloadRecentMediaQueued" = "Preloading media for {item} recent messages...";\n'
                 '"ayu_PreloadRecentMediaNone" = "No recent media to preload in this chat.";\n'
+                '"ayu_PreloadMediaOnlySelected" = "Only Selected Chats";\n'
+                '"ayu_PreloadMediaEnableForChat" = "Enable Auto Preload";\n'
+                '"ayu_PreloadMediaDisableForChat" = "Disable Auto Preload";\n'
+                '"ayu_PreloadMediaEnabledForChatToast" = "Auto preload enabled for this chat.";\n'
+                '"ayu_PreloadMediaDisabledForChatToast" = "Auto preload disabled for this chat.";\n'
+                '"ayu_PreloadMediaClearSelected" = "Clear Selected Chats";\n'
+                '"ayu_PreloadMediaClearSelectedDone" = "Cleared selected preload chats.";\n'
+                '"ayu_PreloadMediaClearCache" = "Clear Preload Cache";\n'
+                '"ayu_PreloadMediaClearCacheDone" = "Cleared {item} preloaded files.";\n'
+                '"ayu_PreloadMediaClearCacheEmpty" = "Preload cache is already empty.";\n'
                 '"ayu_RepostStory" = "Repost Story";\n'
                 '"ayu_RepostStoryDone" = "Story reposted.";\n'
                 '"ayu_RepostStoryLoading" = "Downloading & reposting story...";\n'
@@ -93,7 +103,11 @@ def main() -> int:
                 "\t[[nodiscard]] int preloadMediaMaxFolderSizeMb() const { return _preloadMediaMaxFolderSizeMb.current(); }\n"
                 "\t[[nodiscard]] bool preloadMediaPrivate() const { return _preloadMediaPrivate.current(); }\n"
                 "\t[[nodiscard]] bool preloadMediaGroups() const { return _preloadMediaGroups.current(); }\n"
-                "\t[[nodiscard]] bool preloadMediaChannels() const { return _preloadMediaChannels.current(); }",
+                "\t[[nodiscard]] bool preloadMediaChannels() const { return _preloadMediaChannels.current(); }\n"
+                "\t[[nodiscard]] bool preloadMediaOnlySelected() const { return _preloadMediaOnlySelected.current(); }\n"
+                "\t[[nodiscard]] bool isPreloadMediaWhitelisted(const int64 id) const { return _preloadMediaWhitelistIds.contains(id); }\n"
+                "\t[[nodiscard]] const std::unordered_set<int64> &preloadMediaWhitelistIds() const { return _preloadMediaWhitelistIds; }\n"
+                "\t[[nodiscard]] int preloadMediaWhitelistCount() const { return _preloadMediaWhitelistCount.current(); }",
             ),
             (
                 "\tvoid setSaveDeletedMessages(bool val);\n"
@@ -107,7 +121,11 @@ def main() -> int:
                 "\tvoid setPreloadMediaMaxFolderSizeMb(int val);\n"
                 "\tvoid setPreloadMediaPrivate(bool val);\n"
                 "\tvoid setPreloadMediaGroups(bool val);\n"
-                "\tvoid setPreloadMediaChannels(bool val);",
+                "\tvoid setPreloadMediaChannels(bool val);\n"
+                "\tvoid setPreloadMediaOnlySelected(bool val);\n"
+                "\tvoid addPreloadMediaWhitelist(int64 id);\n"
+                "\tvoid removePreloadMediaWhitelist(int64 id);\n"
+                "\tvoid clearPreloadMediaWhitelist();",
             ),
             (
                 "\t[[nodiscard]] rpl::producer<bool> saveForBotsValue() const { return _saveForBots.value(); }\n"
@@ -125,7 +143,10 @@ def main() -> int:
                 "\t[[nodiscard]] rpl::producer<bool> preloadMediaGroupsValue() const { return _preloadMediaGroups.value(); }\n"
                 "\t[[nodiscard]] rpl::producer<bool> preloadMediaGroupsChanges() const { return _preloadMediaGroups.changes(); }\n"
                 "\t[[nodiscard]] rpl::producer<bool> preloadMediaChannelsValue() const { return _preloadMediaChannels.value(); }\n"
-                "\t[[nodiscard]] rpl::producer<bool> preloadMediaChannelsChanges() const { return _preloadMediaChannels.changes(); }",
+                "\t[[nodiscard]] rpl::producer<bool> preloadMediaChannelsChanges() const { return _preloadMediaChannels.changes(); }\n"
+                "\t[[nodiscard]] rpl::producer<bool> preloadMediaOnlySelectedValue() const { return _preloadMediaOnlySelected.value(); }\n"
+                "\t[[nodiscard]] rpl::producer<bool> preloadMediaOnlySelectedChanges() const { return _preloadMediaOnlySelected.changes(); }\n"
+                "\t[[nodiscard]] rpl::producer<int> preloadMediaWhitelistCountValue() const { return _preloadMediaWhitelistCount.value(); }",
             ),
             (
                 "\trpl::variable<bool> _saveDeletedMessages = true;\n"
@@ -139,7 +160,10 @@ def main() -> int:
                 "\trpl::variable<int> _preloadMediaMaxFolderSizeMb = 2048;\n"
                 "\trpl::variable<bool> _preloadMediaPrivate = true;\n"
                 "\trpl::variable<bool> _preloadMediaGroups = true;\n"
-                "\trpl::variable<bool> _preloadMediaChannels = true;",
+                "\trpl::variable<bool> _preloadMediaChannels = true;\n"
+                "\trpl::variable<bool> _preloadMediaOnlySelected = false;\n"
+                "\tstd::unordered_set<int64> _preloadMediaWhitelistIds;\n"
+                "\trpl::variable<int> _preloadMediaWhitelistCount = 0;",
             ),
         ],
     )
@@ -202,6 +226,30 @@ def main() -> int:
                 "\tif (_preloadMediaChannels.current() == val) return;\n"
                 "\t_preloadMediaChannels = val;\n"
                 "\tsave();\n"
+                "}\n\n"
+                "void AyuSettings::setPreloadMediaOnlySelected(bool val) {\n"
+                "\tif (_preloadMediaOnlySelected.current() == val) return;\n"
+                "\t_preloadMediaOnlySelected = val;\n"
+                "\tsave();\n"
+                "}\n\n"
+                "void AyuSettings::addPreloadMediaWhitelist(int64 id) {\n"
+                "\tif (_preloadMediaWhitelistIds.insert(id).second) {\n"
+                "\t\t_preloadMediaWhitelistCount = int(_preloadMediaWhitelistIds.size());\n"
+                "\t\tsave();\n"
+                "\t}\n"
+                "}\n\n"
+                "void AyuSettings::removePreloadMediaWhitelist(int64 id) {\n"
+                "\tif (_preloadMediaWhitelistIds.erase(id) > 0) {\n"
+                "\t\t_preloadMediaWhitelistCount = int(_preloadMediaWhitelistIds.size());\n"
+                "\t\tsave();\n"
+                "\t}\n"
+                "}\n\n"
+                "void AyuSettings::clearPreloadMediaWhitelist() {\n"
+                "\tif (!_preloadMediaWhitelistIds.empty()) {\n"
+                "\t\t_preloadMediaWhitelistIds.clear();\n"
+                "\t\t_preloadMediaWhitelistCount = 0;\n"
+                "\t\tsave();\n"
+                "\t}\n"
                 "}",
             ),
             (
@@ -216,7 +264,9 @@ def main() -> int:
                 '\t\t{"preloadMediaMaxFolderSizeMb", s._preloadMediaMaxFolderSizeMb.current()},\n'
                 '\t\t{"preloadMediaPrivate", s._preloadMediaPrivate.current()},\n'
                 '\t\t{"preloadMediaGroups", s._preloadMediaGroups.current()},\n'
-                '\t\t{"preloadMediaChannels", s._preloadMediaChannels.current()},',
+                '\t\t{"preloadMediaChannels", s._preloadMediaChannels.current()},\n'
+                '\t\t{"preloadMediaOnlySelected", s._preloadMediaOnlySelected.current()},\n'
+                '\t\t{"preloadMediaWhitelistIds", s._preloadMediaWhitelistIds},',
             ),
             (
                 '\ts._saveDeletedMessages = j.value("saveDeletedMessages", defaults._saveDeletedMessages.current());\n'
@@ -230,7 +280,10 @@ def main() -> int:
                 '\ts._preloadMediaMaxFolderSizeMb = j.value("preloadMediaMaxFolderSizeMb", defaults._preloadMediaMaxFolderSizeMb.current());\n'
                 '\ts._preloadMediaPrivate = j.value("preloadMediaPrivate", defaults._preloadMediaPrivate.current());\n'
                 '\ts._preloadMediaGroups = j.value("preloadMediaGroups", defaults._preloadMediaGroups.current());\n'
-                '\ts._preloadMediaChannels = j.value("preloadMediaChannels", defaults._preloadMediaChannels.current());',
+                '\ts._preloadMediaChannels = j.value("preloadMediaChannels", defaults._preloadMediaChannels.current());\n'
+                '\ts._preloadMediaOnlySelected = j.value("preloadMediaOnlySelected", defaults._preloadMediaOnlySelected.current());\n'
+                '\ts._preloadMediaWhitelistIds = j.value("preloadMediaWhitelistIds", defaults._preloadMediaWhitelistIds);\n'
+                '\ts._preloadMediaWhitelistCount = int(s._preloadMediaWhitelistIds.size());',
             ),
         ],
     )
@@ -245,7 +298,8 @@ def main() -> int:
                 "bool isMessageSavable(not_null<HistoryItem *> item);\n"
                 "void processMessageDelete(not_null<HistoryItem *> item);\n"
                 "void preloadMessageMedia(not_null<HistoryItem *> item, bool ignoreChatFilter = false);\n"
-                "int preloadRecentChatMedia(not_null<PeerData *> peer, int limit = 100);",
+                "int preloadRecentChatMedia(not_null<PeerData *> peer, int limit = 100);\n"
+                "int clearPreloadMediaCache(not_null<Main::Session *> session);",
             ),
         ],
     )
@@ -381,6 +435,13 @@ def main() -> int:
                 "crl::time gLastPreloadPruneAt = 0;\n\n"
                 "bool shouldPreloadForPeer(not_null<PeerData*> peer) {\n"
                 "\tconst auto &settings = AyuSettings::getInstance();\n"
+                "\tconst auto dialogId = int64(getDialogIdFromPeer(peer));\n"
+                "\tif (settings.preloadMediaOnlySelected()) {\n"
+                "\t\treturn settings.isPreloadMediaWhitelisted(dialogId);\n"
+                "\t}\n"
+                "\tif (settings.isPreloadMediaWhitelisted(dialogId)) {\n"
+                "\t\treturn true;\n"
+                "\t}\n"
                 "\tif (peer->isUser()) {\n"
                 "\t\treturn settings.preloadMediaPrivate();\n"
                 "\t} else if (peer->isBroadcast()) {\n"
@@ -653,6 +714,27 @@ def main() -> int:
                 "\t\t}\n"
                 "\t}\n"
                 "\treturn queued;\n"
+                "}\n\n"
+                "int clearPreloadMediaCache(not_null<Main::Session*> session) {\n"
+                "\tgPendingPreloads.clear();\n"
+                "\tconst auto baseDir = session->local().tempDirectory();\n"
+                "\tif (baseDir.isEmpty()) {\n"
+                "\t\treturn 0;\n"
+                "\t}\n"
+                "\tconst auto dirPath = QDir(baseDir).filePath(u\"preload\"_q);\n"
+                "\tconst auto dir = QDir(dirPath);\n"
+                "\tif (!dir.exists()) {\n"
+                "\t\treturn 0;\n"
+                "\t}\n"
+                "\tauto removed = 0;\n"
+                "\tconst auto files = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);\n"
+                "\tfor (const auto &fi : files) {\n"
+                "\t\tif (QFile::remove(fi.absoluteFilePath())) {\n"
+                "\t\t\t++removed;\n"
+                "\t\t}\n"
+                "\t}\n"
+                "\tgLastPreloadPruneAt = 0;\n"
+                "\treturn removed;\n"
                 "}",
             ),
         ],
@@ -719,6 +801,11 @@ def main() -> int:
         "Telegram/SourceFiles/ayu/ui/settings/settings_ayu.cpp",
         [
             (
+                '#include "ayu/ui/settings/settings_main.h"',
+                '#include "ayu/ui/settings/settings_main.h"\n'
+                '#include "ayu/utils/telegram_helpers.h"',
+            ),
+            (
                 "\tayu.addSettingToggle({\n"
                 '\t\t.id = u"ayu/saveForBots"_q,\n'
                 "\t\t.title = tr::ayu_MessageSavingSaveForBots(),\n"
@@ -739,28 +826,37 @@ def main() -> int:
                 "\t\t.setter = &AyuSettings::setPreloadMedia,\n"
                 "\t});\n"
                 "\tbuilder.scope([&] {\n"
-                "\t\tayu.addCollapsibleToggle({\n"
-                '\t\t\t.id = u"ayu/preloadMediaChats"_q,\n'
-                "\t\t\t.title = tr::ayu_PreloadMediaChats(),\n"
-                "\t\t\t.checkboxes = {\n"
-                "\t\t\t\tNestedEntry{\n"
-                "\t\t\t\t\ttr::ayu_PreloadMediaPrivate(tr::now),\n"
-                "\t\t\t\t\t[] { return AyuSettings::getInstance().preloadMediaPrivate(); },\n"
-                "\t\t\t\t\t[](bool v) { AyuSettings::getInstance().setPreloadMediaPrivate(v); },\n"
-                "\t\t\t\t},\n"
-                "\t\t\t\tNestedEntry{\n"
-                "\t\t\t\t\ttr::ayu_PreloadMediaGroups(tr::now),\n"
-                "\t\t\t\t\t[] { return AyuSettings::getInstance().preloadMediaGroups(); },\n"
-                "\t\t\t\t\t[](bool v) { AyuSettings::getInstance().setPreloadMediaGroups(v); },\n"
-                "\t\t\t\t},\n"
-                "\t\t\t\tNestedEntry{\n"
-                "\t\t\t\t\ttr::ayu_PreloadMediaChannels(tr::now),\n"
-                "\t\t\t\t\t[] { return AyuSettings::getInstance().preloadMediaChannels(); },\n"
-                "\t\t\t\t\t[](bool v) { AyuSettings::getInstance().setPreloadMediaChannels(v); },\n"
-                "\t\t\t\t},\n"
-                "\t\t\t},\n"
-                "\t\t\t.toggledWhenAll = false,\n"
+                "\t\tayu.addSettingToggle({\n"
+                '\t\t\t.id = u"ayu/preloadMediaOnlySelected"_q,\n'
+                "\t\t\t.title = tr::ayu_PreloadMediaOnlySelected(),\n"
+                "\t\t\t.getter = &AyuSettings::preloadMediaOnlySelected,\n"
+                "\t\t\t.setter = &AyuSettings::setPreloadMediaOnlySelected,\n"
                 "\t\t});\n"
+                "\t\tbuilder.scope([&] {\n"
+                "\t\t\tayu.addCollapsibleToggle({\n"
+                '\t\t\t\t.id = u"ayu/preloadMediaChats"_q,\n'
+                "\t\t\t\t.title = tr::ayu_PreloadMediaChats(),\n"
+                "\t\t\t\t.checkboxes = {\n"
+                "\t\t\t\t\tNestedEntry{\n"
+                "\t\t\t\t\t\ttr::ayu_PreloadMediaPrivate(tr::now),\n"
+                "\t\t\t\t\t\t[] { return AyuSettings::getInstance().preloadMediaPrivate(); },\n"
+                "\t\t\t\t\t\t[](bool v) { AyuSettings::getInstance().setPreloadMediaPrivate(v); },\n"
+                "\t\t\t\t\t},\n"
+                "\t\t\t\t\tNestedEntry{\n"
+                "\t\t\t\t\t\ttr::ayu_PreloadMediaGroups(tr::now),\n"
+                "\t\t\t\t\t\t[] { return AyuSettings::getInstance().preloadMediaGroups(); },\n"
+                "\t\t\t\t\t\t[](bool v) { AyuSettings::getInstance().setPreloadMediaGroups(v); },\n"
+                "\t\t\t\t\t},\n"
+                "\t\t\t\t\tNestedEntry{\n"
+                "\t\t\t\t\t\ttr::ayu_PreloadMediaChannels(tr::now),\n"
+                "\t\t\t\t\t\t[] { return AyuSettings::getInstance().preloadMediaChannels(); },\n"
+                "\t\t\t\t\t\t[](bool v) { AyuSettings::getInstance().setPreloadMediaChannels(v); },\n"
+                "\t\t\t\t\t},\n"
+                "\t\t\t\t},\n"
+                "\t\t\t\t.toggledWhenAll = false,\n"
+                "\t\t\t});\n"
+                "\t\t}, AyuSettings::getInstance().preloadMediaOnlySelectedValue()\n"
+                "\t\t\t| rpl::map([](bool only) { return !only; }));\n"
                 "\t\tconst auto presets = std::vector<int>{\n"
                 "\t\t\t0, 10, 25, 50, 100, 250, 500, 1024, 2048, -1,\n"
                 "\t\t};\n"
@@ -849,6 +945,37 @@ def main() -> int:
                 "\t\t\t\t}\n"
                 "\t\t\t},\n"
                 "\t\t});\n"
+                "\t\tconst auto controller = builder.controller();\n"
+                "\t\tbuilder.addButton({\n"
+                '\t\t\t.id = u"ayu/preloadMediaClearSelected"_q,\n'
+                "\t\t\t.title = tr::ayu_PreloadMediaClearSelected(),\n"
+                "\t\t\t.st = &st::settingsButtonNoIcon,\n"
+                "\t\t\t.label = AyuSettings::getInstance().preloadMediaWhitelistCountValue()\n"
+                "\t\t\t\t| rpl::map([](int count) { return QString::number(count); }),\n"
+                "\t\t\t.onClick = [=] {\n"
+                "\t\t\t\tAyuSettings::getInstance().clearPreloadMediaWhitelist();\n"
+                "\t\t\t\tif (controller) {\n"
+                "\t\t\t\t\tcontroller->showToast(\n"
+                "\t\t\t\t\t\ttr::ayu_PreloadMediaClearSelectedDone(tr::now));\n"
+                "\t\t\t\t}\n"
+                "\t\t\t},\n"
+                "\t\t});\n"
+                "\t\tbuilder.addButton({\n"
+                '\t\t\t.id = u"ayu/preloadMediaClearCache"_q,\n'
+                "\t\t\t.title = tr::ayu_PreloadMediaClearCache(),\n"
+                "\t\t\t.st = &st::settingsButtonNoIcon,\n"
+                "\t\t\t.onClick = [=] {\n"
+                "\t\t\t\tif (controller) {\n"
+                "\t\t\t\t\tconst auto removed = clearPreloadMediaCache(&controller->session());\n"
+                "\t\t\t\t\tcontroller->showToast(removed > 0\n"
+                "\t\t\t\t\t\t? tr::ayu_PreloadMediaClearCacheDone(\n"
+                "\t\t\t\t\t\t\ttr::now,\n"
+                "\t\t\t\t\t\t\tlt_item,\n"
+                "\t\t\t\t\t\t\tQString::number(removed))\n"
+                "\t\t\t\t\t\t: tr::ayu_PreloadMediaClearCacheEmpty(tr::now));\n"
+                "\t\t\t\t}\n"
+                "\t\t\t},\n"
+                "\t\t});\n"
                 "\t}, AyuSettings::getInstance().preloadMediaValue());\n"
                 "\tbuilder.addSkip();\n"
                 "\tbuilder.addDividerText(tr::ayu_PreloadMediaDescription());\n"
@@ -904,6 +1031,28 @@ def main() -> int:
                 "\t\t.icon = &st::menuIconGroupReactions,\n"
                 "\t\t.fillSubmenu = [=](not_null<Ui::PopupMenu*> menu) {\n"
                 "\t\t\tconst auto addAction = Ui::Menu::CreateAddActionCallback(menu);\n"
+                "\t\t\tconst auto dialogId = int64(getDialogIdFromPeer(peerData));\n"
+                "\t\t\tconst auto isPreloadWhitelisted = AyuSettings::getInstance().isPreloadMediaWhitelisted(dialogId);\n"
+                "\t\t\taddAction(\n"
+                "\t\t\t\tisPreloadWhitelisted\n"
+                "\t\t\t\t\t? tr::ayu_PreloadMediaDisableForChat(tr::now)\n"
+                "\t\t\t\t\t: tr::ayu_PreloadMediaEnableForChat(tr::now),\n"
+                "\t\t\t\t[=]\n"
+                "\t\t\t\t{\n"
+                "\t\t\t\t\tauto &s = AyuSettings::getInstance();\n"
+                "\t\t\t\t\tif (s.isPreloadMediaWhitelisted(dialogId)) {\n"
+                "\t\t\t\t\t\ts.removePreloadMediaWhitelist(dialogId);\n"
+                "\t\t\t\t\t\tsessionController->showToast(\n"
+                "\t\t\t\t\t\t\ttr::ayu_PreloadMediaDisabledForChatToast(tr::now));\n"
+                "\t\t\t\t\t} else {\n"
+                "\t\t\t\t\t\ts.addPreloadMediaWhitelist(dialogId);\n"
+                "\t\t\t\t\t\tsessionController->showToast(\n"
+                "\t\t\t\t\t\t\ttr::ayu_PreloadMediaEnabledForChatToast(tr::now));\n"
+                "\t\t\t\t\t}\n"
+                "\t\t\t\t},\n"
+                "\t\t\t\tisPreloadWhitelisted\n"
+                "\t\t\t\t\t? &st::menuIconClear\n"
+                "\t\t\t\t\t: &st::menuIconAddToFolder);\n"
                 "\t\t\taddAction(\n"
                 "\t\t\t\ttr::ayu_PreloadRecentMedia(tr::now),\n"
                 "\t\t\t\t[=]\n"
