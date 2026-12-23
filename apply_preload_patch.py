@@ -2275,6 +2275,23 @@ def main() -> int:
         ],
     )
 
+    apply_edits(
+        root,
+        "Telegram/SourceFiles/window/window_saved_windows.cpp",
+        [
+            (
+                "\t// raw->fallback.setCallback(crl::guard(this, [=] {\n"
+                "\t// \tsendBatchResolve(session);\n"
+                "\t// }));\n"
+                "\t// raw->fallback.callOnce(kBatchResolveFallback);",
+                "\traw->fallback.setCallback(crl::guard(this, [=] {\n"
+                "\t\tsendBatchResolve(session);\n"
+                "\t}));\n"
+                "\traw->fallback.callOnce(kBatchResolveFallback);",
+            ),
+        ],
+    )
+
     print("All preload media patches applied successfully.")
     return 0
 
