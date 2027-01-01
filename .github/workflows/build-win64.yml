@@ -6,7 +6,7 @@ on:
       ayu_ref:
         description: "AyuGramDesktop git tag or branch to build"
         required: true
-        default: "v7.2.9"
+        default: "v7.6.0"
       api_id:
         description: "Telegram API ID (default: official Telegram Desktop 2040)"
         required: false
@@ -18,6 +18,7 @@ on:
 
 env:
   PREPARE_PATH: "Telegram/build/prepare/prepare.py"
+  SKIP_DUMPSYMS: "1"
 
 jobs:
   prepare-libs:
@@ -46,7 +47,7 @@ jobs:
       - name: Clone AyuGramDesktop source
         shell: bash
         run: |
-          REF="${{ inputs.ayu_ref || 'v7.2.9' }}"
+          REF="${{ inputs.ayu_ref || 'v7.6.0' }}"
           git clone --depth=1 --branch "$REF" https://github.com/AyuGram/AyuGramDesktop.git "$TBUILD/AyuGramDesktop"
           cd "$TBUILD/AyuGramDesktop"
           git submodule update --init --depth=1
@@ -82,7 +83,7 @@ jobs:
         id: setup
         shell: bash
         run: |
-          REF="${{ inputs.ayu_ref || 'v7.2.9' }}"
+          REF="${{ inputs.ayu_ref || 'v7.6.0' }}"
           sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake || true
           KEY=$(sha256sum "$TBUILD/AyuGramDesktop/$PREPARE_PATH" | awk '{ print $1 }')
           echo "CACHE_KEY=$KEY" >> "$GITHUB_ENV"

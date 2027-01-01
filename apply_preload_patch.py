@@ -269,20 +269,20 @@ def main() -> int:
                 '\t\t{"preloadMediaWhitelistIds", s._preloadMediaWhitelistIds},',
             ),
             (
-                '\ts._saveDeletedMessages = j.value("saveDeletedMessages", defaults._saveDeletedMessages.current());\n'
-                '\ts._saveMessagesHistory = j.value("saveMessagesHistory", defaults._saveMessagesHistory.current());\n'
-                '\ts._saveForBots = j.value("saveForBots", defaults._saveForBots.current());',
-                '\ts._saveDeletedMessages = j.value("saveDeletedMessages", defaults._saveDeletedMessages.current());\n'
-                '\ts._saveMessagesHistory = j.value("saveMessagesHistory", defaults._saveMessagesHistory.current());\n'
-                '\ts._saveForBots = j.value("saveForBots", defaults._saveForBots.current());\n'
-                '\ts._preloadMedia = j.value("preloadMedia", defaults._preloadMedia.current());\n'
-                '\ts._preloadMediaMaxSizeMb = j.value("preloadMediaMaxSizeMb", defaults._preloadMediaMaxSizeMb.current());\n'
-                '\ts._preloadMediaMaxFolderSizeMb = j.value("preloadMediaMaxFolderSizeMb", defaults._preloadMediaMaxFolderSizeMb.current());\n'
-                '\ts._preloadMediaPrivate = j.value("preloadMediaPrivate", defaults._preloadMediaPrivate.current());\n'
-                '\ts._preloadMediaGroups = j.value("preloadMediaGroups", defaults._preloadMediaGroups.current());\n'
-                '\ts._preloadMediaChannels = j.value("preloadMediaChannels", defaults._preloadMediaChannels.current());\n'
-                '\ts._preloadMediaOnlySelected = j.value("preloadMediaOnlySelected", defaults._preloadMediaOnlySelected.current());\n'
-                '\ts._preloadMediaWhitelistIds = j.value("preloadMediaWhitelistIds", defaults._preloadMediaWhitelistIds);\n'
+                '\ts._saveDeletedMessages = ValueOr(j, "saveDeletedMessages", defaults._saveDeletedMessages.current());\n'
+                '\ts._saveMessagesHistory = ValueOr(j, "saveMessagesHistory", defaults._saveMessagesHistory.current());\n'
+                '\ts._saveForBots = ValueOr(j, "saveForBots", defaults._saveForBots.current());',
+                '\ts._saveDeletedMessages = ValueOr(j, "saveDeletedMessages", defaults._saveDeletedMessages.current());\n'
+                '\ts._saveMessagesHistory = ValueOr(j, "saveMessagesHistory", defaults._saveMessagesHistory.current());\n'
+                '\ts._saveForBots = ValueOr(j, "saveForBots", defaults._saveForBots.current());\n'
+                '\ts._preloadMedia = ValueOr(j, "preloadMedia", defaults._preloadMedia.current());\n'
+                '\ts._preloadMediaMaxSizeMb = ValueOr(j, "preloadMediaMaxSizeMb", defaults._preloadMediaMaxSizeMb.current());\n'
+                '\ts._preloadMediaMaxFolderSizeMb = ValueOr(j, "preloadMediaMaxFolderSizeMb", defaults._preloadMediaMaxFolderSizeMb.current());\n'
+                '\ts._preloadMediaPrivate = ValueOr(j, "preloadMediaPrivate", defaults._preloadMediaPrivate.current());\n'
+                '\ts._preloadMediaGroups = ValueOr(j, "preloadMediaGroups", defaults._preloadMediaGroups.current());\n'
+                '\ts._preloadMediaChannels = ValueOr(j, "preloadMediaChannels", defaults._preloadMediaChannels.current());\n'
+                '\ts._preloadMediaOnlySelected = ValueOr(j, "preloadMediaOnlySelected", defaults._preloadMediaOnlySelected.current());\n'
+                '\ts._preloadMediaWhitelistIds = ValueOr(j, "preloadMediaWhitelistIds", defaults._preloadMediaWhitelistIds);\n'
                 '\ts._preloadMediaWhitelistCount = int(s._preloadMediaWhitelistIds.size());',
             ),
         ],
@@ -293,13 +293,13 @@ def main() -> int:
         "Telegram/SourceFiles/ayu/utils/telegram_helpers.h",
         [
             (
-                "bool isMessageSavable(not_null<HistoryItem *> item);\n"
-                "void processMessageDelete(not_null<HistoryItem *> item);",
-                "bool isMessageSavable(not_null<HistoryItem *> item);\n"
-                "void processMessageDelete(not_null<HistoryItem *> item);\n"
-                "void preloadMessageMedia(not_null<HistoryItem *> item, bool ignoreChatFilter = false);\n"
-                "int preloadRecentChatMedia(not_null<PeerData *> peer, int limit = 100);\n"
-                "int clearPreloadMediaCache(not_null<Main::Session *> session);",
+                "bool isMessageSavable(not_null<HistoryItem*> item);\n"
+                "[[nodiscard]] bool SaveDeletedMessage(not_null<HistoryItem*> item);",
+                "bool isMessageSavable(not_null<HistoryItem*> item);\n"
+                "[[nodiscard]] bool SaveDeletedMessage(not_null<HistoryItem*> item);\n"
+                "void preloadMessageMedia(not_null<HistoryItem*> item, bool ignoreChatFilter = false);\n"
+                "int preloadRecentChatMedia(not_null<PeerData*> peer, int limit = 100);\n"
+                "int clearPreloadMediaCache(not_null<Main::Session*> session);",
             ),
         ],
     )
@@ -309,77 +309,19 @@ def main() -> int:
         "Telegram/SourceFiles/ayu/utils/telegram_helpers.cpp",
         [
             (
-                '#include "data/data_channel.h"\n'
-                '#include "data/data_chat.h"\n'
-                '#include "data/data_document.h"\n'
-                '#include "data/data_forum.h"\n'
-                '#include "data/data_forum_topic.h"\n'
-                '#include "data/data_histories.h"\n'
-                '#include "data/data_peer_id.h"\n'
-                '#include "data/data_photo.h"\n'
-                '#include "data/data_poll.h"\n'
-                '#include "data/data_saved_sublist.h"\n'
-                '#include "data/data_session.h"\n'
-                '#include "data/data_user.h"\n'
-                '#include "data/stickers/data_custom_emoji.h"\n'
-                '#include "data/stickers/data_stickers.h"\n'
-                '#include "history/history.h"\n'
-                '#include "history/history_item.h"\n'
-                '#include "history/history_item_components.h"\n'
-                '#include "history/history_unread_things.h"\n'
-                '#include "lang/lang_keys.h"\n'
-                '#include "main/main_account.h"\n'
-                '#include "main/main_domain.h"\n'
-                '#include "main/main_session.h"\n'
                 '#include "styles/style_ayu_styles.h"\n'
-                '#include "styles/style_info.h"\n'
-                '#include "ui/emoji_config.h"\n'
-                '#include "ui/layers/generic_box.h"\n'
-                '#include "ui/text/format_values.h"\n'
-                '#include "ui/text/text_entity.h"\n'
-                '#include "ui/toast/toast.h"\n'
-                '#include "window/window_controller.h"\n\n'
+                '#include "styles/style_info.h"\n\n'
                 "#include <atomic>\n"
                 "#include <functional>\n"
                 "#include <latch>\n"
-                "#include <QTimer>\n"
+                "#include <QtCore/QFile>\n"
                 "#include <QtCore/QJsonDocument>\n"
                 "#include <QtCore/QJsonObject>",
-                '#include "data/data_channel.h"\n'
-                '#include "data/data_chat.h"\n'
-                '#include "data/data_document.h"\n'
-                '#include "data/data_document_media.h"\n'
                 '#include "data/data_file_origin.h"\n'
-                '#include "data/data_forum.h"\n'
-                '#include "data/data_forum_topic.h"\n'
-                '#include "data/data_histories.h"\n'
-                '#include "data/data_peer_id.h"\n'
-                '#include "data/data_photo.h"\n'
-                '#include "data/data_photo_media.h"\n'
-                '#include "data/data_poll.h"\n'
-                '#include "data/data_saved_sublist.h"\n'
-                '#include "data/data_session.h"\n'
-                '#include "data/data_user.h"\n'
-                '#include "data/stickers/data_custom_emoji.h"\n'
-                '#include "data/stickers/data_stickers.h"\n'
-                '#include "history/history.h"\n'
-                '#include "history/history_item.h"\n'
-                '#include "history/history_item_components.h"\n'
-                '#include "history/history_unread_things.h"\n'
                 '#include "history/view/history_view_element.h"\n'
-                '#include "lang/lang_keys.h"\n'
-                '#include "main/main_account.h"\n'
-                '#include "main/main_domain.h"\n'
-                '#include "main/main_session.h"\n'
                 '#include "storage/storage_account.h"\n'
                 '#include "styles/style_ayu_styles.h"\n'
-                '#include "styles/style_info.h"\n'
-                '#include "ui/emoji_config.h"\n'
-                '#include "ui/layers/generic_box.h"\n'
-                '#include "ui/text/format_values.h"\n'
-                '#include "ui/text/text_entity.h"\n'
-                '#include "ui/toast/toast.h"\n'
-                '#include "window/window_controller.h"\n\n'
+                '#include "styles/style_info.h"\n\n'
                 "#include <algorithm>\n"
                 "#include <atomic>\n"
                 "#include <deque>\n"
@@ -387,35 +329,35 @@ def main() -> int:
                 "#include <latch>\n"
                 "#include <QDateTime>\n"
                 "#include <QDir>\n"
-                "#include <QFile>\n"
                 "#include <QFileInfo>\n"
                 "#include <QTimer>\n"
+                "#include <QtCore/QFile>\n"
                 "#include <QtCore/QJsonDocument>\n"
                 "#include <QtCore/QJsonObject>",
             ),
             (
-                "void processMessageDelete(not_null<HistoryItem*> item) {\n"
+                "bool SaveDeletedMessage(not_null<HistoryItem*> item) {\n"
                 "\tif (!isMessageSavable(item)) {\n"
-                "\t\titem->destroy();\n"
-                "\t} else {\n"
-                "\t\tif (item->ttlDestroyAt() > 0) {\n"
-                "\t\t\titem->applyTTL(0);\n"
-                "\t\t}\n"
-                "\t\titem->setDeleted();\n"
-                "\t\tAyuMessages::addDeletedMessage(item);\n"
+                "\t\treturn false;\n"
                 "\t}\n"
+                "\tif (item->ttlDestroyAt() > 0) {\n"
+                "\t\titem->applyTTL(0);\n"
+                "\t}\n"
+                "\titem->setDeleted();\n"
+                "\tAyuMessages::addDeletedMessage(item);\n"
+                "\treturn true;\n"
                 "}",
-                "void processMessageDelete(not_null<HistoryItem*> item) {\n"
+                "bool SaveDeletedMessage(not_null<HistoryItem*> item) {\n"
                 "\tif (!isMessageSavable(item)) {\n"
-                "\t\titem->destroy();\n"
-                "\t} else {\n"
-                "\t\tpreloadMessageMedia(item);\n"
-                "\t\tif (item->ttlDestroyAt() > 0) {\n"
-                "\t\t\titem->applyTTL(0);\n"
-                "\t\t}\n"
-                "\t\titem->setDeleted();\n"
-                "\t\tAyuMessages::addDeletedMessage(item);\n"
+                "\t\treturn false;\n"
                 "\t}\n"
+                "\tpreloadMessageMedia(item);\n"
+                "\tif (item->ttlDestroyAt() > 0) {\n"
+                "\t\titem->applyTTL(0);\n"
+                "\t}\n"
+                "\titem->setDeleted();\n"
+                "\tAyuMessages::addDeletedMessage(item);\n"
+                "\treturn true;\n"
                 "}\n\n"
                 "namespace {\n\n"
                 "struct PendingPreloadEntry {\n"
@@ -747,9 +689,22 @@ def main() -> int:
             (
                 "\t\t\t\tif (const auto adopted = streamed->adoptIncoming(\n"
                 "\t\t\t\t\t\tdata.c_message())) {\n"
+                "\t\t\t\t\tfillMessagePeers(peerId, data);\n"
                 "\t\t\t\t\tCheckForSwitchInlineButton(adopted);\n"
                 "\t\t\t\t\treturn adopted;\n"
                 "\t\t\t\t}\n"
+                "\t\t\t}\n"
+                "\t\t}\n"
+                "\t}\n\n"
+                "\tif (type == NewMessageType::Unread\n"
+                "\t\t&& data.type() == mtpc_messageService) {\n"
+                "\t\tif (const auto h = historyLoaded(peerId)) {\n"
+                "\t\t\tauto &drafts = _session->wallet().transferMessages();\n"
+                "\t\t\tif (const auto adopted = drafts.adopt(\n"
+                "\t\t\t\t\th,\n"
+                "\t\t\t\t\tid,\n"
+                "\t\t\t\t\tdata.c_messageService())) {\n"
+                "\t\t\t\treturn adopted;\n"
                 "\t\t\t}\n"
                 "\t\t}\n"
                 "\t}\n\n"
@@ -764,10 +719,23 @@ def main() -> int:
                 "\treturn result;",
                 "\t\t\t\tif (const auto adopted = streamed->adoptIncoming(\n"
                 "\t\t\t\t\t\tdata.c_message())) {\n"
+                "\t\t\t\t\tfillMessagePeers(peerId, data);\n"
                 "\t\t\t\t\tCheckForSwitchInlineButton(adopted);\n"
                 "\t\t\t\t\tpreloadMessageMedia(adopted);\n"
                 "\t\t\t\t\treturn adopted;\n"
                 "\t\t\t\t}\n"
+                "\t\t\t}\n"
+                "\t\t}\n"
+                "\t}\n\n"
+                "\tif (type == NewMessageType::Unread\n"
+                "\t\t&& data.type() == mtpc_messageService) {\n"
+                "\t\tif (const auto h = historyLoaded(peerId)) {\n"
+                "\t\t\tauto &drafts = _session->wallet().transferMessages();\n"
+                "\t\t\tif (const auto adopted = drafts.adopt(\n"
+                "\t\t\t\t\th,\n"
+                "\t\t\t\t\tid,\n"
+                "\t\t\t\t\tdata.c_messageService())) {\n"
+                "\t\t\t\treturn adopted;\n"
                 "\t\t\t}\n"
                 "\t\t}\n"
                 "\t}\n\n"
@@ -1009,7 +977,9 @@ def main() -> int:
                 "\tif (!showFilters && !saveDeletedMessages) {\n"
                 "\t\treturn;\n"
                 "\t}\n\n"
-                "\tconst auto topic = peerData->isForum() && thread ? thread->asTopic() : nullptr;\n"
+                "\tconst auto topic = (peerData->isForum() && thread)\n"
+                "\t\t? thread->asTopic()\n"
+                "\t\t: nullptr;\n"
                 "\tconst auto topicId = topic ? topic->rootId().bare : 0;\n\n"
                 "\taddCallback(Window::PeerMenuCallback::Args{\n"
                 '\t\t.text = u"AyuGram"_q,\n'
@@ -1023,7 +993,9 @@ def main() -> int:
                 "\tconst auto showFilters = settings.filtersEnabled()\n"
                 "\t\t&& (!user || user->isBot());\n"
                 "\tconst auto saveDeletedMessages = settings.saveDeletedMessages();\n\n"
-                "\tconst auto topic = peerData->isForum() && thread ? thread->asTopic() : nullptr;\n"
+                "\tconst auto topic = (peerData->isForum() && thread)\n"
+                "\t\t? thread->asTopic()\n"
+                "\t\t: nullptr;\n"
                 "\tconst auto topicId = topic ? topic->rootId().bare : 0;\n\n"
                 "\taddCallback(Window::PeerMenuCallback::Args{\n"
                 '\t\t.text = u"AyuGram"_q,\n'
@@ -1116,14 +1088,12 @@ def main() -> int:
                 '#include "data/data_stories.h"\n'
                 '#include "data/data_thread.h"\n'
                 '#include "data/data_user.h"\n'
+                '#include "history/view/history_view_context_menu.h" // CopyStoryLink.\n'
                 '#include "history/history.h"\n'
                 '#include "history/history_item_helpers.h" // GetErrorForSending.\n'
-                '#include "history/view/history_view_context_menu.h" // CopyStoryLink.\n'
                 '#include "lang/lang_keys.h"\n'
                 '#include "main/main_session.h"\n'
-                '#include "settings/settings_credits_graphics.h"\n'
-                '#include "ui/boxes/confirm_box.h"\n'
-                '#include "ui/text/text_utilities.h"',
+                '#include "settings/settings_credits_graphics.h"',
                 '#include "api/api_common.h"\n'
                 '#include "apiwrap.h"\n'
                 '#include "lang_auto.h"\n'
@@ -1144,9 +1114,9 @@ def main() -> int:
                 '#include "data/data_stories.h"\n'
                 '#include "data/data_thread.h"\n'
                 '#include "data/data_user.h"\n'
+                '#include "history/view/history_view_context_menu.h" // CopyStoryLink.\n'
                 '#include "history/history.h"\n'
                 '#include "history/history_item_helpers.h" // GetErrorForSending.\n'
-                '#include "history/view/history_view_context_menu.h" // CopyStoryLink.\n'
                 '#include "lang/lang_keys.h"\n'
                 '#include "main/main_session.h"\n'
                 '#include "settings/settings_credits_graphics.h"\n'
@@ -1206,7 +1176,15 @@ def main() -> int:
                 "\t\t? Fn<void()>(std::move(copyCallback))\n"
                 "\t\t: Fn<void()>();\n"
                 "\tauto countMessagesCallback = [=](const TextWithTags &comment) {\n"
-                "\t\treturn (shareJustLink || comment.text.isEmpty()) ? 1 : 2;\n"
+                "\t\tif (!shareJustLink) {\n"
+                "\t\t\treturn 1 + CountSharedTextParts(session, comment);\n"
+                "\t\t}\n"
+                "\t\tconst auto story = resolve();\n"
+                "\t\treturn story\n"
+                "\t\t\t? CountSharedTextParts(\n"
+                "\t\t\t\tsession,\n"
+                "\t\t\t\tShareLinkText(session->api().directStoryLink(story), comment))\n"
+                "\t\t\t: 0;\n"
                 "\t};\n"
                 "\tauto submitCallback = [=](\n"
                 "\t\t\tstd::vector<not_null<Data::Thread*>> &&result,\n"
@@ -1231,22 +1209,14 @@ def main() -> int:
                 "\t\t} else if (!checkPaid()) {\n"
                 "\t\t\treturn;\n"
                 "\t\t} else if (shareJustLink) {\n"
-                "\t\t\tconst auto url = session->api().exportDirectStoryLink(story);\n"
-                "\t\t\tif (!comment.text.isEmpty()) {\n"
-                '\t\t\t\tcomment.text = url + "\\n" + comment.text;\n'
-                "\t\t\t\tconst auto add = url.size() + 1;\n"
-                "\t\t\t\tfor (auto &tag : comment.tags) {\n"
-                "\t\t\t\t\ttag.offset += add;\n"
-                "\t\t\t\t}\n"
-                "\t\t\t} else {\n"
-                "\t\t\t\tcomment.text = url;\n"
-                "\t\t\t}\n"
+                "\t\t\tconst auto text = ShareLinkText(\n"
+                "\t\t\t\tsession->api().exportDirectStoryLink(story),\n"
+                "\t\t\t\tstd::move(comment));\n"
                 "\t\t\tauto &api = show->session().api();\n"
                 "\t\t\tfor (const auto &thread : result) {\n"
                 "\t\t\t\tauto message = Api::MessageToSend(\n"
-                "\t\t\t\t\tApi::SendAction(thread, options));\n"
-                "\t\t\t\tmessage.textWithTags = comment;\n"
-                "\t\t\t\tmessage.action.clearDraft = false;\n"
+                "\t\t\t\t\tApi::SendAction::FromOutsideChat(thread, options));\n"
+                "\t\t\t\tmessage.textWithTags = text;\n"
                 "\t\t\t\tapi.sendMessage(std::move(message));\n"
                 "\t\t\t}\n"
                 "\t\t\tshow->showToast(tr::lng_share_done(tr::now));\n"
@@ -1256,11 +1226,12 @@ def main() -> int:
                 "\t\tconst auto api = &story->session().api();\n"
                 "\t\tauto &histories = story->owner().histories();\n"
                 "\t\tfor (const auto &thread : result) {\n"
-                "\t\t\tconst auto action = Api::SendAction(thread, options);\n"
+                "\t\t\tconst auto action = Api::SendAction::FromOutsideChat(\n"
+                "\t\t\t\tthread,\n"
+                "\t\t\t\toptions);\n"
                 "\t\t\tif (!comment.text.isEmpty()) {\n"
                 "\t\t\t\tauto message = Api::MessageToSend(action);\n"
                 "\t\t\t\tmessage.textWithTags = comment;\n"
-                "\t\t\t\tmessage.action.clearDraft = false;\n"
                 "\t\t\t\tapi->sendMessage(std::move(message));\n"
                 "\t\t\t}\n"
                 "\t\t\tconst auto session = &thread->session();\n"
@@ -1319,6 +1290,7 @@ def main() -> int:
                 "\t\t\t\t\tData::Histories::ReplyToPlaceholder(),\n"
                 "\t\t\t\t\tMTP_inputMediaStory(peer->input(), MTP_int(id.story)),\n"
                 "\t\t\t\t\tMTPstring(),\n"
+                "\t\t\t\t\tMTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps\n"
                 "\t\t\t\t\tMTP_long(randomId),\n"
                 "\t\t\t\t\tMTPReplyMarkup(),\n"
                 "\t\t\t\t\tMTPVector<MTPMessageEntity>(),\n"
@@ -1572,6 +1544,7 @@ def main() -> int:
                 "\t\t\t\t\t\tData::Histories::ReplyToPlaceholder(),\n"
                 "\t\t\t\t\t\tMTP_inputMediaStory(peer->input(), MTP_int(storyId)),\n"
                 "\t\t\t\t\t\tMTPstring(),\n"
+                "\t\t\t\t\t\tMTPVector<MTPTranscriptionTimestamp>(), // transcription_timestamps\n"
                 "\t\t\t\t\t\tMTP_long(randomId),\n"
                 "\t\t\t\t\t\tMTPReplyMarkup(),\n"
                 "\t\t\t\t\t\tMTPVector<MTPMessageEntity>(),\n"
@@ -2241,7 +2214,7 @@ def main() -> int:
                 "\t\tnot_null<Window::SessionController*> controller,\n"
                 "\t\tnot_null<HistoryItem*> item,\n"
                 "\t\tShareBoxStyleOverrides st) {\n"
-                "\tFastShareMessage(controller->uiShow(), item, st);\n"
+                "\tFastShareMessage(controller->uiShow(), item, st, controller.get());\n"
                 "}",
                 "void FastShareMessage(\n"
                 "\t\tnot_null<Window::SessionController*> controller,\n"
@@ -2269,7 +2242,7 @@ def main() -> int:
                 "\t\t\treturn;\n"
                 "\t\t}\n"
                 "\t}\n"
-                "\tFastShareMessage(controller->uiShow(), item, st);\n"
+                "\tFastShareMessage(controller->uiShow(), item, st, controller.get());\n"
                 "}",
             ),
         ],
@@ -2287,7 +2260,8 @@ def main() -> int:
                 "\tconst auto maybeRearm = [=] {\n"
                 "\t\tif (batchResolveDone(session)\n"
                 "\t\t\t&& owner->chatsListLoaded(nullptr)\n"
-                "\t\t\t&& !batchResolveCovered(session, peerId)) {\n"
+                "\t\t\t&& !batchResolveCovered(session, peerId)\n"
+                "\t\t\t&& !owner->peerLoaded(peerId)) {\n"
                 "\t\t\trearmBatchResolve(session);\n"
                 "\t\t}\n"
                 "\t};\n"
@@ -2303,7 +2277,8 @@ def main() -> int:
                 "\t};",
                 "\tconst auto maybeRearm = [=] {\n"
                 "\t\tif (batchResolveDone(session)\n"
-                "\t\t\t&& !batchResolveCovered(session, peerId)) {\n"
+                "\t\t\t&& !batchResolveCovered(session, peerId)\n"
+                "\t\t\t&& !owner->peerLoaded(peerId)) {\n"
                 "\t\t\trearmBatchResolve(session);\n"
                 "\t\t}\n"
                 "\t};\n"
