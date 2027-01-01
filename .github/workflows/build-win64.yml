@@ -102,6 +102,42 @@ jobs:
           nuget sources Disable -Name "Microsoft Visual Studio Offline Packages" || exit 0
           nuget sources Add -Source https://api.nuget.org/v3/index.json || exit 0
 
+      - name: Free disk space on C before preparing libraries
+        shell: pwsh
+        run: |
+          Write-Host "=== Disk space BEFORE cleanup ==="
+          Get-PSDrive C, D | Select-Object Name, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}} | Format-Table -AutoSize
+          $paths = @(
+            'C:\Program Files\Android',
+            'C:\Program Files (x86)\Android',
+            'C:\Android',
+            'C:\Program Files\MySQL',
+            'C:\Program Files\MongoDB',
+            'C:\Program Files\PostgreSQL',
+            'C:\Program Files\R',
+            'C:\Program Files\LLVM',
+            'C:\Program Files (x86)\LLVM',
+            'C:\vcpkg',
+            'C:\cabal',
+            'C:\ghcup',
+            'C:\hostedtoolcache\windows\go',
+            'C:\hostedtoolcache\windows\Ruby',
+            'C:\hostedtoolcache\windows\stack',
+            'C:\hostedtoolcache\windows\PyPy',
+            'C:\hostedtoolcache\windows\CodeQL',
+            'C:\Program Files\Microsoft SQL Server',
+            'C:\Program Files\Amazon',
+            'C:\Program Files\Microsoft SDKs\Azure'
+          )
+          foreach ($p in $paths) {
+            if (Test-Path $p) {
+              Write-Host "Removing $p ..."
+              Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+          Write-Host "=== Disk space AFTER cleanup ==="
+          Get-PSDrive C, D | Select-Object Name, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}} | Format-Table -AutoSize
+
       - name: Restore ThirdParty cache
         id: cache-third-party
         uses: actions/cache/restore@v4
@@ -137,7 +173,6 @@ jobs:
           key: win64-qt-${{ env.CACHE_KEY }}-final
           restore-keys: |
             win64-qt-${{ env.CACHE_KEY }}-
-            win64-qt-
 
       - name: Build third-party libraries (resumable across runs)
         id: prepare
