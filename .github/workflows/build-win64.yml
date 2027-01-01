@@ -158,8 +158,9 @@ jobs:
             !${{ env.LibrariesPath }}\[qQ]t[_-]*
             ${{ env.LibrariesPath }}\cache_keys\*
             !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
-          key: win64-libs-${{ env.CACHE_KEY }}-final
+          key: win64-libs-v2-${{ env.CACHE_KEY }}-final
           restore-keys: |
+            win64-libs-v2-${{ env.CACHE_KEY }}-
             win64-libs-${{ env.CACHE_KEY }}-
             win64-libs-
 
@@ -174,6 +175,16 @@ jobs:
           restore-keys: |
             win64-qt-${{ env.CACHE_KEY }}-
 
+      - name: Ensure tdesktop_rust generated sources exist
+        shell: bash
+        run: |
+          if [ -f "$LibrariesPath/cache_keys/tdesktop_rust" ] && [ ! -f "$LibrariesPath/tdesktop_rust/out/src/wallet_engine/wallet_engine.cpp" ]; then
+            echo "wallet_engine.cpp missing from cached libraries; invalidating Rust stages to rebuild them..."
+            for s in tlottie wallet-engine tinyasr tinylid tmath tmarkdown tdesktop_rust; do
+              rm -rf "$LibrariesPath/$s" "$LibrariesPath/cache_keys/$s"
+            done
+          fi
+
       - name: Build third-party libraries (resumable across runs)
         id: prepare
         timeout-minutes: 270
@@ -186,7 +197,7 @@ jobs:
         shell: bash
         run: |
           if [ -d "$LibrariesPath" ]; then
-            find "$LibrariesPath" '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' ')' -type f ')' -o -empty ')' -delete || true
+            find "$LibrariesPath" '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/tdesktop_rust/out/*' ')' -type f ')' -o -empty ')' -delete || true
           fi
 
       - name: Compute save cache suffix
@@ -219,7 +230,7 @@ jobs:
             !${{ env.LibrariesPath }}\[qQ]t[_-]*
             ${{ env.LibrariesPath }}\cache_keys\*
             !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
-          key: win64-libs-${{ env.CACHE_KEY }}-${{ steps.cache-suffix.outputs.suffix }}
+          key: win64-libs-v2-${{ env.CACHE_KEY }}-${{ steps.cache-suffix.outputs.suffix }}
 
       - name: Save Qt cache
         if: always() && steps.cache-qt.outputs.cache-hit != 'true'
@@ -295,9 +306,9 @@ jobs:
             !${{ env.LibrariesPath }}\[qQ]t[_-]*
             ${{ env.LibrariesPath }}\cache_keys\*
             !${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
-          key: win64-libs-${{ needs.prepare-libs.outputs.cache_key }}-final
+          key: win64-libs-v2-${{ needs.prepare-libs.outputs.cache_key }}-final
           restore-keys: |
-            win64-libs-${{ needs.prepare-libs.outputs.cache_key }}-
+            win64-libs-v2-${{ needs.prepare-libs.outputs.cache_key }}-
 
       - name: Restore Qt cache
         uses: actions/cache/restore@v4
